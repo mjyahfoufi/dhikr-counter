@@ -9,6 +9,11 @@ export const supported = Boolean(Recognition);
 // listen continuously, which would count twice. There, one result per session.
 const ONE_AT_A_TIME = /Android/i.test(navigator.userAgent);
 
+// Browsers built on Chrome's engine (VS Code's own browser, Chromium, Brave) offer
+// speech recognition but have no service behind it, and report a network error.
+const brands = navigator.userAgentData?.brands?.map(({ brand }) => brand);
+const NO_SERVICE = Boolean(brands) && !brands.some((brand) => /^(Google Chrome|Microsoft Edge)$/.test(brand));
+
 const FATAL = {
   'not-allowed': 'The microphone is blocked. Allow it for this page in the address bar, then try again.',
   'service-not-allowed': 'This browser does not allow speech recognition here. Try Google Chrome.',
@@ -84,12 +89,17 @@ export class Listener {
     };
 
     recognition.onerror = ({ error }) => {
-      if (FATAL[error]) {
+      const fatal = error === 'network' && NO_SERVICE
+        ? 'This browser has no speech service. Copy the address and open it in Google Chrome itself.'
+        : FATAL[error];
+      if (fatal) {
         this.#wanted = false;
-        this.onState('error', FATAL[error]);
+        this.onState('error', fatal);
       } else if (error === 'network') {
         this.#retry++;
-        if (this.#wanted) this.onState('offline', 'Cannot reach the speech service. Trying again.');
+        if (this.#wanted) this.onState('offline', this.#retry < 3
+          ? 'Cannot reach the speech service. Trying again.'
+          : 'Still cannot reach the speech service. Check the internet connection, or try an Incognito window: a VPN or an extension may be blocking it.');
       }
       // 'no-speech' and 'aborted' are only silence: `onend` follows and reopens it.
     };

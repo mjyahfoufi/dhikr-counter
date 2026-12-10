@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Tally, findMatches, letters, toWords } from './matcher.js';
+import { Tally, findMatches, letters, toTarget, toWords } from './matcher.js';
 
 const SALAWAT = 'اللهم صل على محمد وآل محمد';
 const TAHLIL = 'لا إله إلا الله';
-const count = (phrase, heard) => findMatches(toWords(heard), [letters(phrase)]).length;
+const count = (phrase, heard) => findMatches(toWords(heard), [toTarget(phrase)]).length;
 
 test('tashkeel, hamza and punctuation make no difference', () => {
   assert.equal(letters('اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَآلِ مُحَمَّدٍ'), letters(SALAWAT));
@@ -51,6 +51,18 @@ test('a neighbouring dhikr is not taken for this one', () => {
 test('a short phrase must be the exact word', () => {
   assert.equal(count('الله', 'الله الله الله'), 3);
   assert.equal(count('الله', 'اللهم لا إله'), 0);
+});
+
+test('right after other talk, the engine may drop the first word', () => {
+  // Both lines are what Chrome really wrote for talk followed by one salawat.
+  assert.equal(count(SALAWAT, 'والله ما بعرف شو بدا يقلك اللهم صل على محمد وال محمد'), 1);
+  assert.equal(count(SALAWAT, 'صلي على محمد وال محمد'), 1);
+  assert.equal(count(SALAWAT, 'صلي على محمد وال محمد اللهم صل على محمد وال محمد'), 2);
+});
+
+test('asking others to say it is not saying it', () => {
+  assert.equal(count(SALAWAT, 'صلوا على محمد وآل محمد'), 0);
+  assert.equal(count(SALAWAT, 'صلوا على محمد وآل محمد اللهم صل على محمد وآل محمد'), 1);
 });
 
 test('other talk around it is ignored', () => {
@@ -107,6 +119,14 @@ test('a phrase added later does not count what was said before', () => {
   assert.deepEqual(tally.commit('سبحان الله').added, { b: 1 });
 });
 
+test('forgetting the words starts a clean page and counts nothing twice', () => {
+  const tally = new Tally([{ id: 'a', text: TAHLIL }]);
+  assert.equal(tally.commit(TAHLIL).count, 1);
+  tally.forget();
+  assert.deepEqual(tally.preview(''), { words: [], added: {}, count: 0, last: undefined, end: 0 });
+  assert.equal(tally.commit(TAHLIL).count, 1);
+});
+
 test('a long session stays exact and does not grow', () => {
   const tally = new Tally([{ id: 'a', text: TAHLIL }, { id: 'b', text: SALAWAT }]);
   const total = { a: 0, b: 0 };
@@ -115,5 +135,5 @@ test('a long session stays exact and does not grow', () => {
     for (const id in added) total[id] += added[id];
   }
   assert.deepEqual(total, { a: 666, b: 334 });
-  assert.ok(tally.words.length <= 120);
+  assert.ok(tally.words.length <= 60);
 });

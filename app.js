@@ -1,11 +1,13 @@
 import { Listener, supported } from './listener.js';
 import { Tally, letters } from './matcher.js';
-import { suggestionsFor } from './suggestions.js';
+import { USUAL_SHIFT, hijri, suggestionsFor } from './suggestions.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dhikr-counter';
 const BEADS_WITHOUT_GOAL = 33;
 const MOST_BEADS = 100;
+const HEARD_WORDS = 30; // the most words shown under "What it heard"
+const CLEAR_AFTER = 20000; // and how long they stay once nothing more is said, in ms
 
 const state = load();
 const tally = new Tally(state.phrases);
@@ -16,11 +18,11 @@ let heardBefore = 0;
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE));
-    if (saved?.phrases?.length) return { moonShift: 0, ...saved };
+    if (saved?.phrases?.length) return { hijriShift: USUAL_SHIFT, ...saved };
   } catch { /* unreadable: start again */ }
   return {
     language: 'ar-LB',
-    moonShift: 0,
+    hijriShift: USUAL_SHIFT,
     activeId: 'salawat',
     phrases: [
       { id: 'salawat', text: 'اللهم صل على محمد وآل محمد', goal: 100, count: 0 },
@@ -43,10 +45,12 @@ const listener = new Listener({
   onSettled(text) {
     settle(text);
     render();
+    clearLater();
   },
   onChanging(text) {
     changing = text;
     render();
+    if (text) clearLater();
   },
   onState(name, message) {
     const listening = listener.running;
@@ -61,6 +65,16 @@ const listener = new Listener({
     keepScreenOn(listening);
   },
 });
+
+let clearing;
+function clearLater() {
+  clearTimeout(clearing);
+  clearing = setTimeout(() => {
+    if (changing) return; // it will be settled, and that calls this again
+    tally.forget();
+    render();
+  }, CLEAR_AFTER);
+}
 
 let screenLock = null;
 async function keepScreenOn(on) {
@@ -140,7 +154,12 @@ function renderBeads({ goal }, count) {
   [...group.children].forEach((bead, i) => bead.classList.toggle('told', i < told));
 }
 
-function renderHeard(words) {
+function renderHeard(all) {
+  // Only the latest words, without starting in the middle of a counted phrase.
+  let from = Math.max(0, all.length - HEARD_WORDS);
+  while (from > 0 && all[from]?.hit && all[from].hit === all[from - 1].hit) from++;
+  const words = all.slice(from);
+
   const nodes = [];
   let mark = null;
   let hit;
@@ -271,11 +290,19 @@ $('add').onsubmit = (event) => {
 // ---- recommended today
 
 function renderToday() {
-  const { title, groups } = suggestionsFor(new Date(), state.moonShift);
+  const now = new Date();
+  const { title, groups } = suggestionsFor(now, state.hijriShift);
+  for (const option of $('hijri-shift').options) {
+    const { day, monthName } = hijri(now, Number(option.value));
+    option.textContent = `Today is ${day} ${monthName}`;
+  }
   $('today-title').textContent = title;
-  $('today').replaceChildren(...groups.flatMap(({ name, items }) => {
+  $('today').replaceChildren(...groups.flatMap(({ kind, title: groupTitle, reason, items }) => {
     const heading = document.createElement('h3');
-    heading.textContent = name;
+    heading.textContent = groupTitle;
+    const why = document.createElement('p');
+    why.className = `why ${kind}`;
+    why.textContent = reason;
     const list = document.createElement('ul');
     list.append(...items.map((item) => {
       const row = document.createElement('li');
@@ -299,12 +326,12 @@ function renderToday() {
       row.append(body, add);
       return row;
     }));
-    return [heading, list];
+    return [heading, why, list];
   }));
 }
 
-$('moon-shift').onchange = (event) => {
-  state.moonShift = Number(event.target.value);
+$('hijri-shift').onchange = (event) => {
+  state.hijriShift = Number(event.target.value);
   save();
   renderToday();
 };
@@ -318,7 +345,7 @@ document.addEventListener('visibilitychange', () => {
 
 if (![...$('language').options].some((option) => option.value === state.language)) state.language = 'ar-LB';
 $('language').value = state.language;
-$('moon-shift').value = state.moonShift;
+$('hijri-shift').value = state.hijriShift;
 $('heard').dataset.empty = 'The words appear here, with each counted phrase marked.';
 if (!supported) {
   $('listen').disabled = true;

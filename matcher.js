@@ -9,9 +9,17 @@ const TOLERANCE = 0.25;
 // With very short phrases one wrong letter is another word ("اله" / "الله").
 const EXACT_UP_TO = 4;
 
+// Right after other talk the engine sometimes drops the first word of a phrase: it
+// hears "اللهم" and writes only "صلي على محمد وال محمد". From this many words on, the
+// first may be missing if the rest is nearly exact. Nearly, so that "صلوا على محمد
+// وآل محمد", which asks others to say it, is not taken for saying it.
+const FIRST_MAY_DROP_FROM = 5;
+const MISTAKES_WITHOUT_FIRST = 1;
+
 // Unfinished words kept from one result to the next, for a phrase cut by a pause.
 const MAX_PENDING = 60;
-const MAX_HISTORY = 120;
+// Words already dealt with, kept only to show what was heard.
+const MAX_HISTORY = 30;
 
 /** The letters that matter: no vowels, no hamza or alef variants, no punctuation, no spaces. */
 export function letters(text) {
@@ -38,8 +46,19 @@ export function allowedMistakes(target) {
   return target.length <= EXACT_UP_TO ? 0 : Math.floor(target.length * TOLERANCE);
 }
 
+/** The forms a phrase is recognised in: whole, and for long ones without its first word. */
+export function toTarget(phrase) {
+  const words = toWords(phrase).map((word) => word.key);
+  const whole = words.join('');
+  const forms = [{ key: whole, mistakes: allowedMistakes(whole), missing: 0 }];
+  if (words.length >= FIRST_MAY_DROP_FROM) {
+    forms.push({ key: words.slice(1).join(''), mistakes: MISTAKES_WITHOUT_FIRST, missing: words[0].length });
+  }
+  return { length: whole.length, forms };
+}
+
 /**
- * Finds every phrase in `words`. `targets` are phrases already through `letters`.
+ * Finds every phrase in `words`. `targets` are phrases already through `toTarget`.
  * Returns { start, end, target } in order, where `target` is a position in the list
  * and start/end are word positions. Occurrences never overlap: when phrases share
  * words, the reading that explains the most letters wins, so "لا إله إلا الله" inside
@@ -56,12 +75,14 @@ export function findMatches(words, targets) {
     const here = best[start];
     offer(start + 1, { score: here.score, match: null, before: here });
     targets.forEach((target, t) => {
-      for (const { end, cost } of endings(words, start, target)) {
-        offer(end, {
-          score: here.score + target.length - 2 * cost,
-          match: { start, end, target: t },
-          before: here,
-        });
+      for (const form of target.forms) {
+        for (const { end, cost } of endings(words, start, form)) {
+          offer(end, {
+            score: here.score + target.length - 2 * (cost + form.missing),
+            match: { start, end, target: t },
+            before: here,
+          });
+        }
       }
     });
   }
@@ -73,30 +94,29 @@ export function findMatches(words, targets) {
   return matches;
 }
 
-/** Where `target` can end if it begins at word `start`, and how many letters differ. */
-function endings(words, start, target) {
+/** Where `key` can end if it begins at word `start`, and how many letters differ. */
+function endings(words, start, { key, mistakes }) {
   const found = [];
-  if (!target) return found;
-  const mistakes = allowedMistakes(target);
+  if (!key) return found;
 
   // Edit distance, one spoken letter at a time.
-  let row = Array.from({ length: target.length + 1 }, (_, i) => i);
+  let row = Array.from({ length: key.length + 1 }, (_, i) => i);
   let length = 0;
   for (let w = start; w < words.length; w++) {
     for (const letter of words[w].key) {
       length++;
       const next = [length];
-      for (let i = 1; i <= target.length; i++) {
+      for (let i = 1; i <= key.length; i++) {
         next[i] = Math.min(
           row[i] + 1,
           next[i - 1] + 1,
-          row[i - 1] + (target[i - 1] === letter ? 0 : 1),
+          row[i - 1] + (key[i - 1] === letter ? 0 : 1),
         );
       }
       row = next;
     }
-    if (length > target.length + mistakes || Math.min(...row) > mistakes) break;
-    if (row[target.length] <= mistakes) found.push({ end: w + 1, cost: row[target.length] });
+    if (length > key.length + mistakes || Math.min(...row) > mistakes) break;
+    if (row[key.length] <= mistakes) found.push({ end: w + 1, cost: row[key.length] });
   }
   return found;
 }
@@ -116,7 +136,7 @@ export class Tally {
   /** Change the list. What was said before does not count for a phrase added now. */
   setPhrases(phrases) {
     this.ids = phrases.map((phrase) => phrase.id);
-    this.targets = phrases.map((phrase) => letters(phrase.text));
+    this.targets = phrases.map((phrase) => toTarget(phrase.text));
     const longest = Math.max(0, ...phrases.map((phrase) => toWords(phrase.text).length));
     this.keep = Math.max(MAX_PENDING, 2 * longest);
     this.pending = this.words.length;
@@ -131,10 +151,16 @@ export class Tally {
       this.pending += result.end;
     }
     this.pending = Math.max(this.pending, this.words.length - this.keep);
-    const extra = Math.max(0, this.words.length - Math.max(MAX_HISTORY, this.keep));
+    const extra = Math.max(0, Math.min(this.pending, this.words.length - MAX_HISTORY));
     this.words.splice(0, extra);
-    this.pending = Math.max(0, this.pending - extra);
+    this.pending -= extra;
     return result;
+  }
+
+  /** Drop the words heard so far. The counts are not kept here, so they stay. */
+  forget() {
+    this.words = [];
+    this.pending = 0;
   }
 
   /** What `commit(text)` would give, without keeping it. */
