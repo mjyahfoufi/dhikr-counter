@@ -32,7 +32,7 @@ const ISTIGHFAR_RABBI = 'أَسْتَغْفِرُ اللَّهَ رَبِّي و
 const ISTIGHFAR_TAWBA = 'أَسْتَغْفِرُ اللَّهَ وَأَسْأَلُهُ التَّوْبَةَ';
 const TAHLIL = 'لَا إِلَهَ إِلَّا اللَّهُ';
 const FOUR_TASBIHAT = 'سُبْحَانَ اللَّهِ وَالْحَمْدُ لِلَّهِ وَلَا إِلَهَ إِلَّا اللَّهُ وَاللَّهُ أَكْبَرُ';
-const IKHLAS = 'قُلْ هُوَ اللَّهُ أَحَدٌ';
+export const IKHLAS = 'قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ';
 
 const [THURSDAY, FRIDAY] = [4, 5];
 const [MUHARRAM, RAJAB, SHABAN, RAMADAN, SHAWWAL, DHU_AL_HIJJA] = [1, 7, 8, 9, 10, 12];
@@ -67,7 +67,7 @@ const IN_THE_MONTH = { ar: 'في مجموع الشهر', en: 'In all, over the m
 const MONTH_THEN_CHARITY = { ar: 'في مجموع الشهر، ثم التصدق', en: 'In all, over the month, then give charity' };
 const DURING_DAY = { ar: 'خلال النهار', en: 'During the day' };
 const DURING_NIGHT = { ar: 'خلال الليل', en: 'During the night' };
-const WHOLE_SURAH = { ar: 'السورة كاملة في كل مرة', en: 'The whole surah each time' };
+const WHOLE_SURAH = { ar: 'تُحسب عند إتمام السورة', en: 'Counts when the surah is complete' };
 
 // Said once over the month, so the count must not start over each day.
 const OVER_THE_MONTH = [IN_THE_MONTH, MONTH_THEN_CHARITY];

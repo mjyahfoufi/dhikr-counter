@@ -1,8 +1,8 @@
 import { Listener, supported } from './listener.js';
 import { Tally, letters } from './matcher.js';
 import { dayOf, gain, renew, saidOn, week } from './counts.js';
-import { USUAL_SHIFT, hijri, hijriText, suggestionsFor } from './suggestions.js';
-import { LANGUAGES, SPOKEN, TEXTS, number, readNumber } from './texts.js';
+import { IKHLAS, USUAL_SHIFT, hijri, hijriText, suggestionsFor } from './suggestions.js';
+import { LANGUAGES, TEXTS, number, readNumber } from './texts.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dhikr-counter';
@@ -20,6 +20,13 @@ const FIRST_PHRASES = [
   { id: 'tahlil', text: 'لَا إِلَهَ إِلَّا اللَّهُ', goal: 100, count: 0 },
 ];
 
+const FIRST_VERSE = letters('قل هو الله أحد');
+
+const ICONS = {
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5h4l10-10-4-4-10 10z M13 7l4 4"/></svg>',
+  add: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>',
+};
+
 const state = load();
 const tally = new Tally(state.phrases);
 let changing = ''; // words the engine has not settled yet
@@ -28,7 +35,7 @@ let heardBefore = 0;
 let status = { name: 'stopped', problem: false };
 
 function load() {
-  const defaults = { ui: 'ar', language: 'ar-LB', hijriShift: USUAL_SHIFT, chime: true, days: {} };
+  const defaults = { ui: 'ar', hijriShift: USUAL_SHIFT, chime: true, days: {} };
   try {
     const saved = JSON.parse(localStorage.getItem(STORE));
     if (saved?.phrases?.length) {
@@ -36,10 +43,11 @@ function load() {
       for (const phrase of saved.phrases) {
         const same = FIRST_PHRASES.find(({ text }) => letters(text) === letters(phrase.text));
         if (same) phrase.text = same.text;
+        // Saved when only the first verse of the surah was listened for.
+        if (letters(phrase.text) === FIRST_VERSE) phrase.text = IKHLAS;
       }
-      const all = { ...defaults, ...saved };
-      if (!SPOKEN[all.language]) all.language = defaults.language;
-      return all;
+      delete saved.language; // it was a choice once; the dhikr are Arabic
+      return { ...defaults, ...saved };
     }
   } catch { /* unreadable: start again */ }
   return { ...defaults, activeId: 'salawat', phrases: structuredClone(FIRST_PHRASES) };
@@ -98,7 +106,7 @@ function noticeMuted(level) {
 
 function renderStatus() {
   const { running } = listener;
-  $('listen').textContent = running ? texts().stop : texts().start;
+  $('listen').lastElementChild.textContent = running ? texts().stop : texts().start;
   $('listen').setAttribute('aria-pressed', running);
   document.body.classList.toggle('listening', running);
   $('status').textContent = texts()[status.name];
@@ -190,6 +198,7 @@ function render() {
   $('today-count').textContent = texts().today(digits(saidOn(state, new Date(), phrase.id) + (added[phrase.id] ?? 0)));
 
   renderBeads(phrase, count);
+  renderSwitch(countOf);
   renderHeard(words);
   renderPhrases(countOf);
   renderWeek(changingCount);
@@ -254,50 +263,123 @@ function renderHeard(all) {
   box.scrollTop = box.scrollHeight;
 }
 
+/** The dhikr as chips above the counter, to change between them with one tap. */
+let switchedTo = ''; // the chip last brought into sight
+function renderSwitch(countOf) {
+  const box = $('switch');
+  const ids = state.phrases.map(({ id, text }) => id + text).join('\n');
+  if (box.dataset.ids !== ids) {
+    box.dataset.ids = ids;
+    const add = make('button', { className: 'chip add', innerHTML: ICONS.add, title: texts().add, onclick: () => openEditor(null) });
+    add.setAttribute('aria-label', texts().add);
+    box.replaceChildren(...state.phrases.map((phrase) => make('button', { className: 'chip', onclick: () => select(phrase.id) },
+      make('bdi', { textContent: phrase.text }), make('b'))), add);
+  }
+  state.phrases.forEach((phrase, i) => {
+    const chip = box.children[i];
+    const count = countOf(phrase);
+    chip.classList.toggle('done', Boolean(phrase.goal) && count >= phrase.goal);
+    chip.lastElementChild.textContent = digits(count);
+    chip.setAttribute('aria-pressed', phrase === active());
+  });
+  if (switchedTo !== active().id) revealChip();
+}
+
+/** Scrolls the chip of the dhikr being counted into sight, once the counter can be seen. */
+function revealChip() {
+  const chip = $('switch').querySelector('[aria-pressed="true"]');
+  if (!chip?.checkVisibility()) return;
+  switchedTo = active().id;
+  const box = $('switch');
+  const { left, right } = chip.getBoundingClientRect();
+  const edge = box.getBoundingClientRect();
+  const pad = parseFloat(getComputedStyle(box).paddingInlineStart);
+  if (left < edge.left + pad) box.scrollBy({ left: left - edge.left - pad });
+  else if (right > edge.right - pad) box.scrollBy({ left: right - edge.right + pad });
+}
+
 function renderPhrases(countOf) {
   const focused = document.activeElement?.closest('#phrases button')?.dataset.key;
   $('phrases').replaceChildren(...state.phrases.map((phrase) => {
     const count = countOf(phrase);
-    const pick = make('button', { className: 'pick', onclick: () => select(phrase.id) },
+    const done = Boolean(phrase.goal) && count >= phrase.goal;
+    const pick = make('button', { className: 'pick', onclick: () => { select(phrase.id); go('counter'); } },
       make('bdi', { textContent: phrase.text }),
       make('span', {
-        className: phrase.goal && count >= phrase.goal ? 'tally done' : 'tally',
+        className: done ? 'tally done' : 'tally',
         textContent: digits(count) + (phrase.goal ? ` / ${digits(phrase.goal)}` : ''),
-      }));
+      }),
+      phrase.goal ? make('span', { className: 'progress' }, make('i', { style: `--done: ${Math.min(100, (count / phrase.goal) * 100)}%` })) : null,
+      phrase.daily ? make('small', { textContent: texts().renews }) : null);
     pick.setAttribute('aria-pressed', phrase === active());
     pick.dataset.key = `pick ${phrase.id}`;
-    if (phrase.daily) pick.append(make('small', { textContent: texts().renews }));
-    const act = (name, sign, onclick) => {
-      const button = make('button', { className: 'act', textContent: sign, title: texts()[name], onclick });
-      button.setAttribute('aria-label', `${texts()[name]}: ${phrase.text}`);
-      button.dataset.key = `${name} ${phrase.id}`;
-      return button;
-    };
-    return make('li', {}, pick,
-      act('edit', '✎', () => editPhrase(phrase)),
-      state.phrases.length > 1 ? act('remove', '✕', () => removePhrase(phrase)) : null);
+    const edit = make('button', { className: 'act', innerHTML: ICONS.edit, title: texts().edit, onclick: () => openEditor(phrase) });
+    edit.setAttribute('aria-label', `${texts().edit}: ${phrase.text}`);
+    edit.dataset.key = `edit ${phrase.id}`;
+    return make('li', { className: phrase === active() ? 'active' : '' }, pick, edit);
   }));
   if (focused) $('phrases').querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
 
 function renderWeek(changingCount) {
   const name = new Intl.DateTimeFormat(state.ui, { weekday: 'short' });
-  const now = new Date();
-  $('week').replaceChildren(...week(state, now).map(({ date, total }, i) => {
+  const days = week(state, new Date()).map(({ date, total }, i) => ({ date, all: total + (i === 6 ? changingCount : 0) }));
+  const most = Math.max(1, ...days.map(({ all }) => all));
+  $('week').replaceChildren(...days.map(({ date, all }) => {
     // Before dawn it is still the day before, and its name should say so.
     const [year, month, day] = dayOf(date).split('-');
-    const all = total + (i === 6 ? changingCount : 0);
     return make('li', { className: all ? '' : 'none' },
-      make('span', { textContent: name.format(new Date(year, month - 1, day)) }),
-      make('b', { textContent: digits(all) }));
+      make('b', { textContent: digits(all) }),
+      make('i', { style: `--part: ${all / most}` }),
+      make('span', { textContent: name.format(new Date(year, month - 1, day)) }));
   }));
 }
 
+// ---- the views: the counter, your dhikr, and what is recommended today
+
+const VIEWS = ['counter', 'mine', 'today'];
+const wide = matchMedia('(min-width: 56rem)'); // where the counter stays in sight beside the others
+const viewOfAddress = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'counter');
+const counterInSight = () => wide.matches || document.body.dataset.view === 'counter';
+
+function showView(view) {
+  const from = document.body.dataset.view;
+  document.body.dataset.view = view;
+  const current = wide.matches && view === 'counter' ? 'mine' : view;
+  for (const button of document.querySelectorAll('[data-go]')) {
+    if (button.dataset.go === current) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  if (view !== from) scrollTo({ top: 0, behavior: 'instant' });
+  revealChip();
+}
+
+/** Opens a view. On a phone, Back from any other view comes back to the counter. */
+function go(view) {
+  const from = document.body.dataset.view;
+  if (view === from || (view === 'counter' && wide.matches)) {
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  } else if (view === 'counter' && history.state?.view) {
+    history.back(); // and the page shows the counter when it is back
+  } else {
+    const address = view === 'counter' ? location.pathname + location.search : `#${view}`;
+    if (from === 'counter' && !wide.matches) history.pushState({ view }, '', address);
+    else history.replaceState(view === 'counter' ? null : { view }, '', address);
+    showView(view);
+  }
+}
+
+for (const button of document.querySelectorAll('[data-go]')) button.onclick = () => go(button.dataset.go);
+addEventListener('popstate', () => showView(viewOfAddress()));
+wide.onchange = () => showView(document.body.dataset.view);
+
+const showCounter = () => go('counter');
+
 // ---- actions
 
-/** Says what was done, with a button to take it back or go on from it. */
+/** Says what was done, maybe with a button to take it back or go on from it. */
 let closing;
-function tell(text, action, onclick) {
+function tell(text, action = '', onclick = null) {
   const toast = $('toast');
   const close = () => { toast.hidden = true; };
   clearTimeout(closing);
@@ -306,13 +388,11 @@ function tell(text, action, onclick) {
   toast.lastElementChild.textContent = action;
   toast.lastElementChild.onclick = () => {
     clearTimeout(closing);
-    onclick();
+    onclick?.();
     close();
   };
   toast.hidden = false;
 }
-
-const showCounter = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 
 function select(id) {
   state.activeId = id;
@@ -333,26 +413,39 @@ function addPhrase(text, goal, daily) {
   return !same;
 }
 
+// One form, to add a dhikr or to change one.
 let edited = null; // the phrase in the form, when it is there to be changed
-function editPhrase(phrase) {
+function openEditor(phrase) {
   edited = phrase;
-  if (phrase) $('adding').open = true;
   $('adding-title').textContent = phrase ? texts().edit : texts().add;
   $('save').textContent = phrase ? texts().save : texts().addButton;
   $('new-text').value = phrase?.text ?? '';
   $('new-goal').value = phrase?.goal ? digits(phrase.goal) : '';
   $('new-daily').checked = phrase?.daily ?? false;
   $('add-note').textContent = '';
-  if (phrase) focusForm(); // when it was open already
+  $('remove').hidden = !phrase || state.phrases.length < 2;
+  $('editor').showModal();
+  // A new one is typed at once. A change may be only the goal, so no keyboard comes up by itself.
+  $(phrase ? 'adding-title' : 'new-text').focus();
 }
-const focusForm = () => $(edited ? 'new-goal' : 'new-text').focus();
-$('adding').ontoggle = () => {
-  if ($('adding').open) focusForm();
-  else if (edited) editPhrase(null);
+$('adding-title').tabIndex = -1;
+$('editor').onclose = () => { edited = null; };
+$('cancel').onclick = () => $('editor').close();
+$('add-open').onclick = () => openEditor(null);
+$('remove').onclick = () => {
+  const phrase = edited;
+  $('editor').close();
+  removePhrase(phrase);
 };
 
+// A tap outside a form closes it, where the browser does not do that itself.
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+}
+
 function removePhrase(phrase) {
-  if (edited === phrase) editPhrase(null);
   const at = state.phrases.indexOf(phrase);
   const { activeId } = state;
   const change = (phrases, id) => {
@@ -372,7 +465,7 @@ function adjust(by) {
   render();
 }
 
-$('plus').onclick = $('ring').onclick = () => adjust(1);
+$('ring').onclick = () => adjust(1);
 $('minus').onclick = () => adjust(-1);
 
 $('reset').onclick = () => {
@@ -391,17 +484,7 @@ $('reset').onclick = () => {
 
 $('listen').onclick = () => {
   if (listener.running) listener.stop();
-  else listener.start(state.language);
-};
-
-$('language').onchange = (event) => {
-  state.language = event.target.value;
-  const wasRunning = listener.running;
-  if (changing) settle([changing]);
-  listener.cancel();
-  save();
-  render();
-  if (wasRunning) listener.start(state.language);
+  else listener.start();
 };
 
 $('add').onsubmit = (event) => {
@@ -418,11 +501,13 @@ $('add').onsubmit = (event) => {
     return;
   }
   const daily = $('new-daily').checked;
-  const wrongLetters = /^(ar|fa|ur)/.test(state.language) && !/\p{Script=Arabic}/u.test(text);
+  const wrongLetters = !/\p{Script=Arabic}/u.test(text);
   if (!edited) {
     const isNew = addPhrase(text, goal, daily);
-    event.target.reset();
-    note.textContent = !isNew ? texts().alreadySelected : wrongLetters ? texts().wrongLetters : '';
+    $('editor').close();
+    if (wrongLetters) tell(texts().wrongLetters);
+    else if (!isNew) tell(texts().alreadySelected, ...(counterInSight() ? [] : [texts().showIt, showCounter]));
+    else tell(texts().wasAdded, ...(counterInSight() ? [] : [texts().showIt, showCounter]));
   } else if (state.phrases.some((phrase) => phrase !== edited && letters(phrase.text) === letters(text))) {
     note.textContent = texts().already;
   } else {
@@ -430,10 +515,17 @@ $('add').onsubmit = (event) => {
     tally.setPhrases(state.phrases);
     select(edited.id);
     renderToday();
-    editPhrase(null);
-    note.textContent = wrongLetters ? texts().wrongLetters : '';
+    $('editor').close();
+    if (wrongLetters) tell(texts().wrongLetters);
   }
 };
+
+$('open-settings').onclick = () => {
+  $('settings').showModal();
+  $('settings').querySelector('h2').focus(); // not the first choice, which would look picked
+};
+$('settings').querySelector('h2').tabIndex = -1;
+$('close-settings').onclick = () => $('settings').close();
 
 $('chime').onchange = (event) => {
   state.chime = event.target.checked;
@@ -456,7 +548,7 @@ function renderToday() {
   const ui = state.ui;
   $('today-title').textContent = title[ui];
   let shown = 0;
-  $('today').replaceChildren(...groups.map((group) => {
+  $('passages').replaceChildren(...groups.map((group) => {
     const open = opened.get(group.title.ar) ?? shown < OPEN_PASSAGES;
     if (open) shown += group.passages.length;
     const details = make('details', { className: `group ${group.kind}`, open },
@@ -483,7 +575,7 @@ function renderPassage({ quote, source, when, daily, say }) {
       onclick: () => {
         if (mine && goal) Object.assign(mine, { goal, daily, day: dayOf(new Date()) });
         addPhrase(text, goal, daily);
-        if (!mine) tell(texts().wasAdded, texts().showIt, showCounter);
+        if (!mine) tell(texts().wasAdded, ...(counterInSight() ? [] : [texts().showIt, showCounter]));
         else showCounter();
       },
     });
@@ -536,9 +628,8 @@ function speakUi() {
   for (const element of document.querySelectorAll('[data-title]')) element.title = texts()[element.dataset.title];
   $('other-language').lang = state.ui === 'ar' ? 'en' : 'ar';
   $('heard').dataset.empty = texts().heardEmpty;
-  editPhrase(null);
+  $('switch').dataset.ids = ''; // drawn again, in the language
   $('new-goal').placeholder = digits(100);
-  $('language').replaceChildren(...Object.entries(SPOKEN).map(([code, name]) => new Option(name[state.ui], code, false, code === state.language)));
   $('chime').checked = state.chime;
   $('toast').hidden = true;
   renderDay();
@@ -573,6 +664,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---- start
 
+showView(viewOfAddress());
 startDay();
 for (const phrase of state.phrases) if (phrase.goal && phrase.count >= phrase.goal) reached.add(phrase.id);
 if (!supported) {

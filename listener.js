@@ -24,6 +24,7 @@ const FATAL = {
   'language-not-supported': 'noLanguage',
 };
 
+const LANGUAGE = 'ar-LB';
 const ALTERNATIVES = 5; // the engine's second or third guess is often the right one
 const SESSIONS = 4; // sentences being recognised at the same moment
 const ANSWER_WITHIN = 5000; // ms, once all of a sentence was played to it
@@ -48,9 +49,9 @@ const asText = ({ settled, changing }) => [...settled.map(([text]) => text), cha
 const withoutSpaces = (text) => text.replace(/\s/g, '');
 const lettersOf = (sentence) => withoutSpaces(asText(sentence)).length;
 
-function recognition(language, continuous) {
+function recognition(continuous) {
   const session = new Recognition();
-  session.lang = language;
+  session.lang = LANGUAGE;
   session.continuous = continuous;
   session.interimResults = true;
   session.maxAlternatives = ALTERNATIVES;
@@ -76,12 +77,12 @@ export class Listener {
     return Boolean(this.#route?.wanted);
   }
 
-  start(language) {
+  start() {
     if (this.running) this.cancel();
     else this.#route?.leave(); // it may still be finishing what was said before the stop
     this.#route = takesATrack() ? new BySentence(this.callbacks) : new Plain(this.callbacks);
     this.callbacks.onState('starting');
-    this.#route.start(language);
+    this.#route.start();
   }
 
   /** Stop. What was already said still arrives. */
@@ -133,8 +134,7 @@ class BySentence {
     Object.assign(this, callbacks);
   }
 
-  async start(language) {
-    this.language = language;
+  async start() {
     // Asked for now, while the click that started this still counts as one.
     this.#context = new AudioContext();
     try {
@@ -246,7 +246,7 @@ class BySentence {
   }
 
   #recognise(sentence, output) {
-    const session = recognition(this.language, true);
+    const session = recognition(true);
     Object.assign(sentence, { state: 'heard', session, settled: [], changing: '', problem: null });
     let left = false;
 
@@ -342,8 +342,7 @@ class Plain {
     Object.assign(this, callbacks);
   }
 
-  start(language) {
-    this.language = language;
+  start() {
     this.#open();
   }
 
@@ -364,7 +363,7 @@ class Plain {
   }
 
   #open() {
-    const session = recognition(this.language, false);
+    const session = recognition(false);
     this.#session = session;
     let heard = { settled: [], changing: '' };
     const isCurrent = () => this.#session === session;

@@ -18,12 +18,15 @@ export const TEXTS = {
   ar: {
     title: 'عدّاد الذكر',
     otherLanguage: 'English',
+    navCounter: 'العدّاد',
+    navMine: 'أذكاري',
+    navToday: 'أذكار اليوم',
 
     start: 'ابدأ الاستماع',
     stop: 'أوقف الاستماع',
     plus: 'زد واحدة',
     minus: 'أنقص واحدة',
-    tap: 'اضغط الحلقة لتعدّ بيدك',
+    tap: 'اضغط الدائرة لتعدّ بيدك',
     reset: 'ابدأ من الصفر',
     ofGoal: (goal) => `من ${goal}`,
     goalReached: (goal) => `بلغتَ ${goal}`,
@@ -32,7 +35,7 @@ export const TEXTS = {
     starting: 'يجري تشغيل الميكروفون…',
     listening: 'أستمع إليك. قل الذكر.',
     finishing: 'أُكمل عدّ ما قلتَه…',
-    stopped: '',
+    stopped: 'اضغط الدائرة لتعدّ بيدك، أو ابدأ الاستماع.',
     offline: 'تعذّر الوصول إلى خدمة الكلام. تجري المحاولة من جديد.',
     stillOffline: 'ما زال الوصول إلى خدمة الكلام متعذّرا. تحقق من الإنترنت، أو جرّب نافذة تصفح خفي، فقد يحجبها VPN أو إضافة في المتصفح.',
     blocked: 'الميكروفون محجوب. اسمح به لهذه الصفحة من شريط العنوان ثم حاول من جديد.',
@@ -40,7 +43,7 @@ export const TEXTS = {
     noMicrophone: 'لم يُعثر على ميكروفون.',
     muted: 'لا يصل أي صوت من الميكروفون. تأكد أنه غير مكتوم، وأن المتصفح يستعمل الميكروفون الصحيح.',
     noSound: 'تعذّر تشغيل الصوت. أعد تحميل الصفحة ثم حاول من جديد.',
-    noLanguage: 'خدمة الكلام لا تعرف هذه اللغة. اختر غيرها من الإعدادات.',
+    noLanguage: 'خدمة الكلام في هذا المتصفح لا تعرف العربية. جرّب Google Chrome.',
     noService: 'لا توجد خدمة كلام في هذا المتصفح. انسخ العنوان وافتحه في Google Chrome نفسه.',
     unsupported: 'هذا المتصفح لا يستطيع الاستماع. افتح الصفحة في Google Chrome. وما زال بإمكانك العدّ بيدك.',
 
@@ -52,6 +55,7 @@ export const TEXTS = {
     renews: 'يبدأ من الصفر كل يوم',
     edit: 'عدّل الذكر',
     save: 'احفظ',
+    cancel: 'إلغاء',
     remove: 'احذف الذكر',
     removed: 'حُذف الذكر.',
     wasAdded: 'أُضيف إلى أذكارك.',
@@ -66,7 +70,7 @@ export const TEXTS = {
     needsNumber: 'اكتب العدد بالأرقام، أو اتركه فارغا.',
     already: 'هذا الذكر موجود في قائمتك.',
     alreadySelected: 'هذا الذكر في قائمتك، وقد اختير الآن.',
-    wrongLetters: 'كتبتَ الذكر بحروف لاتينية، واللغة التي اخترتها تُكتب بالحروف العربية، فلن يُحسب. اكتبه بالعربية أو غيّر اللغة من الإعدادات.',
+    wrongLetters: 'كتبتَ الذكر بحروف لاتينية، فلن يُحسب حين تقوله. اكتبه بالحروف العربية.',
 
     week: 'آخر سبعة أيام',
 
@@ -81,22 +85,24 @@ export const TEXTS = {
     setGoal: 'اضبط العدد',
 
     settings: 'الإعدادات',
-    hijri: 'التاريخ الهجري اليوم، بحسب رؤية الهلال عندك',
+    hijri: 'التاريخ الهجري اليوم، بحسب رؤية الهلال',
     isToday: (date) => `اليوم ${date}`,
-    speak: 'اللغة التي تنطق بها',
     chime: 'نغمة قصيرة عند بلوغ العدد',
-    privacy: 'أثناء الاستماع يرسل المتصفح صوت كلامك إلى خدمة الكلام التابعة لصانعه (Google في Chrome). أما هذه الصفحة فلا تحفظ إلا أذكارك وأعدادها، على هذا الجهاز وحده.',
+    done: 'تمّ',
   },
 
   en: {
     title: 'Dhikr counter',
     otherLanguage: 'العربية',
+    navCounter: 'Counter',
+    navMine: 'My dhikr',
+    navToday: 'Today',
 
     start: 'Start listening',
     stop: 'Stop listening',
     plus: 'Add one',
     minus: 'Take one off',
-    tap: 'Tap the ring to count by hand',
+    tap: 'Tap the circle to count by hand',
     reset: 'Start from 0',
     ofGoal: (goal) => `of ${goal}`,
     goalReached: (goal) => `Goal of ${goal} reached`,
@@ -105,7 +111,7 @@ export const TEXTS = {
     starting: 'Starting the microphone…',
     listening: 'Listening. Say the dhikr.',
     finishing: 'Finishing what you said…',
-    stopped: '',
+    stopped: 'Tap the circle to count by hand, or start listening.',
     offline: 'Cannot reach the speech service. Trying again.',
     stillOffline: 'Still cannot reach the speech service. Check the internet connection, or try an Incognito window: a VPN or an extension may be blocking it.',
     blocked: 'The microphone is blocked. Allow it for this page in the address bar, then try again.',
@@ -113,7 +119,7 @@ export const TEXTS = {
     noMicrophone: 'No microphone was found.',
     muted: 'No sound is coming from the microphone. Check that it is not muted and that the browser uses the right one.',
     noSound: 'The sound could not be started. Reload the page and try again.',
-    noLanguage: 'The speech service does not know this language. Choose another one in the settings.',
+    noLanguage: 'The speech service of this browser does not know Arabic. Try Google Chrome.',
     noService: 'This browser has no speech service. Copy the address and open it in Google Chrome itself.',
     unsupported: 'This browser cannot listen. Open this page in Google Chrome. You can still count by hand.',
 
@@ -125,6 +131,7 @@ export const TEXTS = {
     renews: 'Starts from 0 each day',
     edit: 'Edit the dhikr',
     save: 'Save',
+    cancel: 'Cancel',
     remove: 'Remove the dhikr',
     removed: 'Dhikr removed.',
     wasAdded: 'Added to your dhikr.',
@@ -139,7 +146,7 @@ export const TEXTS = {
     needsNumber: 'Write the goal in digits, or leave it empty.',
     already: 'That dhikr is already in your list.',
     alreadySelected: 'That dhikr is already in your list. It is selected now.',
-    wrongLetters: 'This is in Latin letters, but the language you chose is written in Arabic letters, so it will never count. Write it in Arabic letters or change the language in the settings.',
+    wrongLetters: 'This is in Latin letters, so it will not count when you say it. Write it in Arabic letters.',
 
     week: 'Last seven days',
 
@@ -154,24 +161,9 @@ export const TEXTS = {
     setGoal: 'Set goal',
 
     settings: 'Settings',
-    hijri: 'Today’s Hijri date, by the moon where you live',
+    hijri: 'Today’s Hijri date, by the sighting of the moon',
     isToday: (date) => `Today is ${date}`,
-    speak: 'Language you speak',
     chime: 'A short chime when a goal is reached',
-    privacy: 'While listening, the browser sends the sound of your speech to its maker’s speech service (Google, for Chrome). This page saves only your dhikr and counts, on this device.',
+    done: 'Done',
   },
-};
-
-// The languages someone may recite in, as the speech service names them.
-export const SPOKEN = {
-  'ar-LB': { ar: 'العربية (لبنان)', en: 'Arabic (Lebanon)' },
-  'ar-SA': { ar: 'العربية (السعودية)', en: 'Arabic (Saudi Arabia)' },
-  'ar-IQ': { ar: 'العربية (العراق)', en: 'Arabic (Iraq)' },
-  'ar-EG': { ar: 'العربية (مصر)', en: 'Arabic (Egypt)' },
-  'ar-MA': { ar: 'العربية (المغرب)', en: 'Arabic (Morocco)' },
-  'en-US': { ar: 'الإنجليزية', en: 'English' },
-  'fr-FR': { ar: 'الفرنسية', en: 'French' },
-  'fa-IR': { ar: 'الفارسية', en: 'Persian' },
-  'tr-TR': { ar: 'التركية', en: 'Turkish' },
-  'ur-PK': { ar: 'الأردية', en: 'Urdu' },
 };

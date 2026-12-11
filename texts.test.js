@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SPOKEN, TEXTS, number, readNumber } from './texts.js';
+import { TEXTS, number, readNumber } from './texts.js';
 
 test('everything is said in both languages', () => {
   assert.deepEqual(Object.keys(TEXTS.ar), Object.keys(TEXTS.en));
   for (const key of Object.keys(TEXTS.ar)) assert.equal(typeof TEXTS.ar[key], typeof TEXTS.en[key], key);
-  for (const name of Object.values(SPOKEN)) assert.ok(name.ar && name.en);
 });
 
 test('the page asks only for texts that exist', () => {

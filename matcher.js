@@ -16,6 +16,13 @@ const EXACT_UP_TO = 4;
 const FIRST_MAY_DROP_FROM = 5;
 const MISTAKES_WITHOUT_FIRST = 1;
 
+// In something long, like a whole surah, a few words may come twice: the reciter goes
+// back to them, or the end of one sentence is heard again at the start of the next. From
+// this many words on, going back to the start of any word costs as much as one letter.
+const MAY_REPEAT_FROM = 5;
+const GOING_BACK = 1;
+const LONGEST_WITH_REPEATS = 2; // times the phrase itself
+
 // Unfinished words kept from one result to the next, for a phrase cut by a pause.
 const MAX_PENDING = 60;
 // Words already dealt with, kept only to show what was heard.
@@ -50,9 +57,16 @@ export function allowedMistakes(target) {
 export function toTarget(phrase) {
   const words = toWords(phrase).map((word) => word.key);
   const whole = words.join('');
-  const forms = [{ key: whole, mistakes: allowedMistakes(whole), missing: 0 }];
+  const forms = [{ key: whole, mistakes: allowedMistakes(whole), missing: 0, starts: [] }];
+  if (words.length >= MAY_REPEAT_FROM) {
+    let at = 0;
+    for (const word of words) {
+      forms[0].starts.push(at);
+      at += word.length;
+    }
+  }
   if (words.length >= FIRST_MAY_DROP_FROM) {
-    forms.push({ key: words.slice(1).join(''), mistakes: MISTAKES_WITHOUT_FIRST, missing: words[0].length });
+    forms.push({ key: words.slice(1).join(''), mistakes: MISTAKES_WITHOUT_FIRST, missing: words[0].length, starts: [] });
   }
   return { length: whole.length, forms };
 }
@@ -95,14 +109,21 @@ export function findMatches(words, targets) {
 }
 
 /** Where `key` can end if it begins at word `start`, and how many letters differ. */
-function endings(words, start, { key, mistakes }) {
+function endings(words, start, { key, mistakes, starts }) {
   const found = [];
   if (!key) return found;
 
+  const longest = key.length * (starts.length ? LONGEST_WITH_REPEATS : 1) + mistakes;
   // Edit distance, one spoken letter at a time.
   let row = Array.from({ length: key.length + 1 }, (_, i) => i);
   let length = 0;
   for (let w = start; w < words.length; w++) {
+    // Whatever was reached by now, this word may be an earlier one again.
+    let reached = Infinity;
+    for (let i = key.length, s = starts.length - 1; s >= 0; s--) {
+      for (; i > starts[s]; i--) reached = Math.min(reached, row[i]);
+      row[starts[s]] = Math.min(row[starts[s]], reached + GOING_BACK);
+    }
     for (const letter of words[w].key) {
       length++;
       const next = [length];
@@ -115,7 +136,7 @@ function endings(words, start, { key, mistakes }) {
       }
       row = next;
     }
-    if (length > key.length + mistakes || Math.min(...row) > mistakes) break;
+    if (length > longest || Math.min(...row) > mistakes) break;
     if (row[key.length] <= mistakes) found.push({ end: w + 1, cost: row[key.length] });
   }
   return found;

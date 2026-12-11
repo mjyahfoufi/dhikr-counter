@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { IKHLAS } from './suggestions.js';
 import { Tally, findMatches, letters, toTarget, toWords } from './matcher.js';
 
 const SALAWAT = 'اللهم صل على محمد وآل محمد';
@@ -136,6 +137,29 @@ test('a long session stays exact and does not grow', () => {
   }
   assert.deepEqual(total, { a: 666, b: 334 });
   assert.ok(tally.words.length <= 60);
+});
+
+const VERSES = ['قل هو الله احد', 'الله الصمد', 'لم يلد ولم يولد', 'ولم يكن له كفوا احد'];
+
+test('a surah counts once, when all of it was recited', () => {
+  const tally = new Tally([{ id: 'i', text: IKHLAS }]);
+  for (let time = 0; time < 3; time++) {
+    assert.deepEqual(VERSES.map((verse) => tally.commit(verse).count), [0, 0, 0, 1]);
+  }
+  const count = (text) => new Tally([{ id: 'i', text: IKHLAS }]).commit(text).count;
+  assert.equal(count(`بسم الله الرحمن الرحيم ${VERSES.join(' ')} ${VERSES.join(' ')}`), 2);
+  assert.equal(count(VERSES[0].concat(' ').repeat(5)), 0);
+  assert.equal(count(VERSES.slice(0, 3).join(' ')), 0);
+  assert.equal(count('قل هو الله احد الله الصمت لم يلد ولم يولد ولم يكن لهو كفو احد'), 1);
+});
+
+test('words that come twice in a surah are not mistakes', () => {
+  const [a, b, c, d] = VERSES;
+  for (const heard of [[a, b, b, c, d], [a, 'الله الص', b, c, 'ولم يكن له كفوا', d], [a, b, c, c, c, d], [a, a, b, c, d], [a, b, a, b, c, d]]) {
+    const tally = new Tally([{ id: 'i', text: IKHLAS }]);
+    assert.equal(tally.commit(heard.join(' ')).count, 1, heard.join(' | '));
+    assert.equal(tally.commit(VERSES.join(' ')).count, 1);
+  }
 });
 
 test('a lower guess of the engine counts only when the first one has no phrase', () => {

@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>عدّاد الذكر</title>
 <meta name="theme-color" content="#eef1f0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#11191b" media="(prefers-color-scheme: dark)">
@@ -10,13 +10,19 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-view="counter">
 <header>
   <p id="name" data-text="title"></p>
-  <button id="other-language" class="quiet" data-text="otherLanguage"></button>
+  <div class="tools">
+    <button id="other-language" class="quiet" data-text="otherLanguage"></button>
+    <button id="open-settings" class="icon quiet" data-label="settings" data-title="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+    </button>
+  </div>
 </header>
 <main>
-  <section class="counter">
+  <section id="counter" class="view">
+    <div id="switch" role="group" data-label="phrases"></div>
     <h1 id="phrase" dir="auto"></h1>
     <button id="ring" data-label="plus" data-title="tap">
       <svg viewBox="-160 -160 320 320" aria-hidden="true"><circle id="voice" r="122"/><g id="beads"></g></svg>
@@ -25,72 +31,97 @@
         <span id="goal"></span>
       </span>
     </button>
-    <div class="controls">
-      <button id="minus" class="round" data-label="minus">−</button>
-      <button id="listen" class="primary"></button>
-      <button id="plus" class="round" data-label="plus">+</button>
-    </div>
-    <p id="status" role="status"></p>
     <div class="under">
+      <button id="minus" class="icon" data-label="minus" data-title="minus">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>
+      </button>
       <span id="today-count"></span>
-      <button id="reset" class="quiet" data-text="reset"></button>
+      <button id="reset" class="icon" data-label="reset" data-title="reset">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9"/></svg>
+      </button>
     </div>
+    <button id="listen" class="primary">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+      <span></span>
+    </button>
+    <p id="status" role="status"></p>
+    <p id="heard" dir="auto" data-label="heard"></p>
   </section>
 
   <div class="side">
-    <section>
-      <h2 data-text="heard"></h2>
-      <p id="heard" dir="auto"></p>
-    </section>
+    <nav id="views">
+      <button data-go="counter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke-width="3.2" stroke-dasharray="0.01 4.18"/></svg>
+        <span data-text="navCounter"></span>
+      </button>
+      <button data-go="mine">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5"/></svg>
+        <span data-text="navMine"></span>
+      </button>
+      <button data-go="today">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A7.8 7.8 0 1 1 9.5 4.5a6.3 6.3 0 0 0 10 10z"/></svg>
+        <span data-text="navToday"></span>
+      </button>
+    </nav>
 
-    <section>
-      <h2 data-text="phrases"></h2>
+    <section id="mine-view" class="view">
+      <div class="head">
+        <h2 data-text="phrases"></h2>
+        <button id="add-open" class="primary small">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
+          <span data-text="add"></span>
+        </button>
+      </div>
       <p class="note lead" data-text="phrasesNote"></p>
       <ul id="phrases"></ul>
-      <details id="adding">
-        <summary id="adding-title"></summary>
-        <form id="add">
-          <label for="new-text" data-text="newText"></label>
-          <input id="new-text" dir="auto" autocomplete="off" required placeholder="سُبْحَانَ اللَّهِ">
-          <div class="row">
-            <div>
-              <label for="new-goal" data-text="newGoal"></label>
-              <input id="new-goal" inputmode="numeric" autocomplete="off" maxlength="7">
-            </div>
-            <button id="save"></button>
-          </div>
-          <label class="check"><input id="new-daily" type="checkbox"><span data-text="newDaily"></span></label>
-          <p id="add-note" class="note" role="status"></p>
-        </form>
-      </details>
-    </section>
 
-    <section>
-      <h2 data-text="week"></h2>
+      <h2 class="later" data-text="week"></h2>
       <ol id="week"></ol>
     </section>
 
-    <section>
+    <section id="today-view" class="view">
       <h2 data-text="recommended"></h2>
       <p id="today-title"></p>
-      <div id="today"></div>
-    </section>
-
-    <section>
-      <h2 data-text="settings"></h2>
-      <div class="setting">
-        <label for="hijri-shift" data-text="hijri"></label>
-        <select id="hijri-shift"></select>
-      </div>
-      <div class="setting">
-        <label for="language" data-text="speak"></label>
-        <select id="language"></select>
-      </div>
-      <label class="check"><input id="chime" type="checkbox"><span data-text="chime"></span></label>
-      <p class="note" data-text="privacy"></p>
+      <div id="passages"></div>
     </section>
   </div>
 </main>
+
+<dialog id="editor" closedby="any">
+  <form id="add">
+    <h2 id="adding-title"></h2>
+    <div>
+      <label for="new-text" data-text="newText"></label>
+      <input id="new-text" dir="auto" autocomplete="off" required placeholder="سُبْحَانَ اللَّهِ">
+    </div>
+    <div>
+      <label for="new-goal" data-text="newGoal"></label>
+      <input id="new-goal" inputmode="numeric" autocomplete="off" maxlength="7">
+    </div>
+    <label class="check"><input id="new-daily" type="checkbox"><span data-text="newDaily"></span></label>
+    <p id="add-note" class="note" role="status"></p>
+    <div class="buttons">
+      <button id="save" class="primary"></button>
+      <button id="cancel" type="button" data-text="cancel"></button>
+      <button id="remove" type="button" class="danger" data-text="remove"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings" closedby="any">
+  <div>
+    <h2 data-text="settings"></h2>
+    <div class="setting">
+      <label for="hijri-shift" data-text="hijri"></label>
+      <select id="hijri-shift"></select>
+    </div>
+    <label class="check"><input id="chime" type="checkbox"><span data-text="chime"></span></label>
+    <div class="buttons">
+      <button id="close-settings" class="primary" data-text="done"></button>
+    </div>
+  </div>
+</dialog>
+
 <div id="toast" role="status" hidden><span></span><button></button></div>
 <script type="module" src="app.js"></script>
 </body>
