@@ -1,0 +1,11 @@
+{
+  "name": "عدّاد الذكر",
+  "short_name": "الذكر",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#eef1f0",
+  "theme_color": "#0d5c66",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

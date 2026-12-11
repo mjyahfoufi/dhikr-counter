@@ -1,88 +1,97 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dhikr counter</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='11' fill='none' stroke='%23b8681a' stroke-width='6' stroke-dasharray='5 2.6'/></svg>">
+<title>عدّاد الذكر</title>
+<meta name="theme-color" content="#eef1f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11191b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header>
+  <p id="name" data-text="title"></p>
+  <button id="other-language" class="quiet" data-text="otherLanguage"></button>
+</header>
 <main>
-  <section class="counter" aria-label="Counter">
+  <section class="counter">
     <h1 id="phrase" dir="auto"></h1>
-    <div class="ring">
-      <svg viewBox="-160 -160 320 320" aria-hidden="true"><g id="beads"></g></svg>
-      <div class="total">
+    <button id="ring" data-label="plus" data-title="tap">
+      <svg viewBox="-160 -160 320 320" aria-hidden="true"><circle id="voice" r="122"/><g id="beads"></g></svg>
+      <span class="total">
         <output id="count">0</output>
         <span id="goal"></span>
-      </div>
-    </div>
+      </span>
+    </button>
     <div class="controls">
-      <button id="minus" class="round" aria-label="Take one off">−1</button>
-      <button id="listen" class="primary">Start listening</button>
-      <button id="plus" class="round" aria-label="Add one">+1</button>
+      <button id="minus" class="round" data-label="minus">−</button>
+      <button id="listen" class="primary"></button>
+      <button id="plus" class="round" data-label="plus">+</button>
     </div>
     <p id="status" role="status"></p>
-    <button id="reset" class="quiet">Reset to 0</button>
+    <div class="under">
+      <span id="today-count"></span>
+      <button id="reset" class="quiet" data-text="reset"></button>
+    </div>
   </section>
 
   <div class="side">
     <section>
-      <h2>What it heard</h2>
+      <h2 data-text="heard"></h2>
       <p id="heard" dir="auto"></p>
     </section>
 
     <section>
-      <h2>Your phrases</h2>
-      <p class="note lead">All of them are counted at once. Say any one and its own count goes up.</p>
+      <h2 data-text="phrases"></h2>
+      <p class="note lead" data-text="phrasesNote"></p>
       <ul id="phrases"></ul>
-      <form id="add">
-        <label for="new-text">New phrase</label>
-        <input id="new-text" dir="auto" autocomplete="off" required placeholder="سبحان الله">
-        <div class="row">
-          <div>
-            <label for="new-goal">Goal (optional)</label>
-            <input id="new-goal" type="number" inputmode="numeric" min="1" max="100000" placeholder="100">
+      <details id="adding">
+        <summary id="adding-title"></summary>
+        <form id="add">
+          <label for="new-text" data-text="newText"></label>
+          <input id="new-text" dir="auto" autocomplete="off" required placeholder="سُبْحَانَ اللَّهِ">
+          <div class="row">
+            <div>
+              <label for="new-goal" data-text="newGoal"></label>
+              <input id="new-goal" inputmode="numeric" autocomplete="off" maxlength="7">
+            </div>
+            <button id="save"></button>
           </div>
-          <button>Add phrase</button>
-        </div>
-        <p id="add-note" class="note" role="status"></p>
-      </form>
+          <label class="check"><input id="new-daily" type="checkbox"><span data-text="newDaily"></span></label>
+          <p id="add-note" class="note" role="status"></p>
+        </form>
+      </details>
     </section>
 
     <section>
-      <h2>Recommended today</h2>
+      <h2 data-text="week"></h2>
+      <ol id="week"></ol>
+    </section>
+
+    <section>
+      <h2 data-text="recommended"></h2>
       <p id="today-title"></p>
       <div id="today"></div>
-      <label for="hijri-shift">If the moon was seen on another day where you live, choose today’s Hijri date</label>
-      <select id="hijri-shift">
-        <option value="1"></option>
-        <option value="0"></option>
-        <option value="-1"></option>
-        <option value="-2"></option>
-        <option value="-3"></option>
-      </select>
     </section>
 
     <section>
-      <h2><label for="language">Language you speak</label></h2>
-      <select id="language">
-        <option value="ar-LB">Arabic (Lebanon)</option>
-        <option value="ar-SA">Arabic (Saudi Arabia)</option>
-        <option value="ar-IQ">Arabic (Iraq)</option>
-        <option value="ar-EG">Arabic (Egypt)</option>
-        <option value="ar-MA">Arabic (Morocco)</option>
-        <option value="en-US">English</option>
-        <option value="fr-FR">French</option>
-        <option value="fa-IR">Persian</option>
-        <option value="tr-TR">Turkish</option>
-        <option value="ur-PK">Urdu</option>
-      </select>
-      <p class="note">While listening, the browser may send the sound to its maker's speech service (Google, for Chrome). This page saves only your phrases and counts, on this device.</p>
+      <h2 data-text="settings"></h2>
+      <div class="setting">
+        <label for="hijri-shift" data-text="hijri"></label>
+        <select id="hijri-shift"></select>
+      </div>
+      <div class="setting">
+        <label for="language" data-text="speak"></label>
+        <select id="language"></select>
+      </div>
+      <label class="check"><input id="chime" type="checkbox"><span data-text="chime"></span></label>
+      <p class="note" data-text="privacy"></p>
     </section>
   </div>
 </main>
+<div id="toast" role="status" hidden><span></span><button></button></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

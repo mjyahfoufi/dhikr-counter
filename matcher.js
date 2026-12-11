@@ -142,10 +142,17 @@ export class Tally {
     this.pending = this.words.length;
   }
 
-  /** Add settled text. `added` says how many each phrase gained, `last` which came last. */
+  /**
+   * Add settled text: one string, or the several it may be, the likeliest first. After
+   * other talk the engine's first guess can bend the start of a phrase into ordinary
+   * words, so when it has no phrase, the next that has one is taken. When it has some,
+   * it is trusted: the other guesses then tend to repeat a phrase that was said once.
+   * `added` says how many each phrase gained, `last` which came last.
+   */
   commit(text) {
-    this.words.push(...toWords(text));
-    const result = this.#read(this.words);
+    const results = [text].flat().map((one) => this.preview(one));
+    const result = results.find(({ count }) => count) ?? results[0];
+    this.words = result.words;
     if (result.end) {
       this.hits += result.count;
       this.pending += result.end;

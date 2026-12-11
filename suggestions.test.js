@@ -1,97 +1,69 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { USUAL_SHIFT, hijri, suggestionsFor } from './suggestions.js';
-import { Tally } from './matcher.js';
+import { DAWN, IQBAL, MAFATIH, USUAL_SHIFT, hijri, hijriText, suggestionsFor } from './suggestions.js';
+import { Tally, letters } from './matcher.js';
 
 // 10 December 2026, a Thursday, is 1 Rajab 1448 as calculated and the last of Jumada
 // al-Akhira by the usual shift, which makes 1 Rajab a Friday.
-const THU_10_DEC = new Date(2026, 11, 10);
-const year = Array.from({ length: 345 }, (_, i) => new Date(2026, 11, 10 + i, 12));
+const THU_10_DEC = new Date(2026, 11, 10, 12);
+const year = Array.from({ length: 354 }, (_, i) => new Date(2026, 11, 10 + i, 12));
 const on = (month, day) => year.find((date) => hijri(date, 0).month === month && hijri(date, 0).day === day);
+const at = (date, hour) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour);
 const groups = (date, kind, shift = 0) => suggestionsFor(date, shift).groups.filter((g) => g.kind === kind);
-const titles = (date, kind, shift) => groups(date, kind, shift).map((g) => g.title).join();
+const titles = (date, kind, shift) => groups(date, kind, shift).map((g) => g.title.en).join();
+const passages = year.flatMap((date) => suggestionsFor(date, 0).groups.flatMap((g) => g.passages));
 
 test('the Hijri date, and moving it', () => {
-  assert.deepEqual(hijri(THU_10_DEC, 0), { day: 1, month: 7, year: 1448, monthName: 'Rajab' });
+  assert.deepEqual(hijri(THU_10_DEC, 0), { day: 1, month: 7, year: 1448 });
   assert.equal(hijri(THU_10_DEC, 1).day, 2);
-  assert.equal(hijri(THU_10_DEC, USUAL_SHIFT).monthName, 'Jumada al-Akhira');
-  assert.equal(hijri(new Date(2026, 11, 11), USUAL_SHIFT).day, 1);
+  assert.equal(hijri(THU_10_DEC, USUAL_SHIFT).month, 6);
+  assert.deepEqual(hijriText(hijri(new Date(2026, 11, 11), USUAL_SHIFT)), { ar: '١ رجب ١٤٤٨', en: '1 Rajab 1448' });
 });
 
-test('each weekday has its own dhikr', () => {
-  const first = (day) => groups(new Date(2026, 11, day), 'weekday')[0].items[0].text;
-  assert.equal(first(12), 'يا رب العالمين');
-  assert.equal(first(13), 'يا ذا الجلال والإكرام');
-  assert.match(first(11), /^اللهم صل على محمد/);
-});
-
-test('every group says why it is there, the most particular first', () => {
-  const order = ['date', 'month', 'weekday', 'general'];
+test('every group says why it is there in both languages, the most particular first', () => {
+  const order = ['date', 'weekday', 'month', 'general'];
   for (const date of year) {
-    const all = suggestionsFor(date, USUAL_SHIFT).groups;
-    for (const { title, reason } of all) assert.ok(title && reason);
+    const { title, groups: all } = suggestionsFor(date, USUAL_SHIFT);
+    for (const words of [title, ...all.flatMap((g) => [g.title, g.reason])]) {
+      assert.match(words.ar, /^[^a-z]+$/i);
+      assert.match(words.en, /^[^؀-ۿ]+$/);
+    }
     const kinds = all.map((g) => order.indexOf(g.kind));
     assert.deepEqual(kinds, [...kinds].sort());
-    assert.ok(kinds.includes(2) && kinds.includes(3));
+    assert.ok(kinds.includes(3));
   }
 });
 
-test('a month group appears only in its month', () => {
+test('a month group appears only in its month, a weekday one only on its day', () => {
   for (const date of year) {
-    const { month } = hijri(date, 0);
-    assert.equal(groups(date, 'month').length, [6, 7, 8, 9].includes(month) ? 1 : 0);
+    assert.equal(groups(date, 'month').length, [7, 8, 9].includes(hijri(date, 0).month) ? 1 : 0);
+    const expected = { 4: 'Tonight: the night before Friday,Thursday', 5: 'Friday' }[date.getDay()] ?? '';
+    assert.equal(titles(date, 'weekday'), expected);
   }
 });
 
 test('nights show on the evening before, days on the day', () => {
-  assert.match(titles(THU_10_DEC, 'date', USUAL_SHIFT), /night of 1 Rajab/);
-  assert.match(titles(on(7, 14), 'date'), /15 Rajab/);
-  assert.match(titles(on(7, 27), 'date'), /27 Rajab/);
-  assert.match(titles(on(8, 14), 'date'), /15 Sha‘ban/);
-  for (const night of [19, 21, 23]) assert.match(titles(on(9, night - 1), 'date'), new RegExp(`${night} Ramadan`));
+  assert.match(titles(on(8, 14), 'date'), /night of 15 Sha‘ban/);
+  assert.match(titles(on(9, 18), 'date'), /night of 19 Ramadan/);
   assert.equal(titles(on(9, 25), 'date'), '');
   // Ramadan has 29 days this year.
   assert.match(titles(on(9, 28), 'date'), /last night of Ramadan/);
-  assert.match(titles(on(9, 29), 'date'), /the night of Eid/);
+  assert.equal(titles(on(9, 29), 'date'), '');
   assert.match(titles(on(12, 8), 'date'), /night of 9 Dhu al-Hijja \(Arafah\)/);
-  assert.match(titles(on(12, 9), 'date'), /Today, 9 Dhu al-Hijja \(Arafah\)/);
+  assert.match(titles(on(12, 9), 'date'), /Today: 9 Dhu al-Hijja \(Arafah\)/);
+  assert.match(titles(on(1, 10), 'date'), /Today: 10 Muharram/);
   const tenDays = year.filter((date) => titles(date, 'date').includes('first ten days of Dhu al-Hijja'));
   assert.deepEqual(tenDays.map((date) => hijri(date, 0).day), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });
 
-test('Ragha’ib: one Thursday, or two with a word on why when Rajab begins on a Friday', () => {
-  const nights = (shift) => year
-    .flatMap((date) => groups(date, 'date', shift).filter((g) => g.title.includes('Ragha’ib')).map((g) => [date.getDate(), g.reason]));
-  assert.deepEqual(nights(0).map(([day]) => day), [10]); // 1 Rajab is a Thursday
-  assert.deepEqual(nights(-2).map(([day]) => day), [17]); // a Saturday
-  const friday = nights(USUAL_SHIFT);
-  assert.deepEqual(friday.map(([day]) => day), [10, 17]);
-  for (const [, reason] of friday) assert.match(reason, /scholars differ/);
-});
-
-test('a deed is credited to one book, and to Iqbal only on its own dates', () => {
-  const iqbal = new Set();
-  for (const date of year) {
-    for (const { kind, title, items } of suggestionsFor(date, 0).groups) {
-      const credited = items.map((item) => `${item.text}|${item.when}`);
-      assert.equal(new Set(credited).size, credited.length, title);
-      if (items.some((item) => item.source.startsWith('Iqbal'))) {
-        assert.equal(kind, 'date');
-        iqbal.add(title);
-      }
-    }
-  }
-  assert.deepEqual([...iqbal].sort(), [
-    'Today, 9 Dhu al-Hijja (Arafah)',
-    'Tonight, the night of 10 Muharram',
-    'Tonight, the night of 17 Sha‘ban',
-    'Tonight, the night of 22 Rajab',
-    'Tonight, the night of 27 Rajab',
-    'Tonight, the night of 28 Rajab',
-    'Tonight, the night of 29 Rajab',
-    'Tonight, the night of 30 Sha‘ban',
-    'Tonight, the night of 5 Sha‘ban',
-  ]);
+test('after midnight it is still the same night, until dawn', () => {
+  const midShaban = on(8, 15);
+  assert.match(titles(at(midShaban, 1), 'date'), /night of 15 Sha‘ban/);
+  assert.doesNotMatch(titles(at(midShaban, DAWN), 'date'), /night of 15 Sha‘ban/);
+  const friday = new Date(2026, 11, 11, 2);
+  assert.match(titles(friday, 'weekday'), /night before Friday/);
+  assert.doesNotMatch(titles(at(friday, DAWN), 'weekday'), /night before Friday/);
+  assert.doesNotMatch(titles(new Date(2026, 11, 12, 2), 'weekday'), /Friday/); // Saturday
 });
 
 test('Fridays in Rajab are each Friday of it', () => {
@@ -100,14 +72,41 @@ test('Fridays in Rajab are each Friday of it', () => {
   assert.ok(found.length >= 4);
 });
 
-test('every day of the year: a source for each, and each is told from the others', () => {
-  for (const date of year) {
-    const items = suggestionsFor(date, USUAL_SHIFT).groups.flatMap((g) => g.items);
-    for (const item of items) assert.ok(item.source && item.goal > 0);
-    const texts = [...new Set(items.map((item) => item.text))];
-    const list = texts.map((text) => ({ id: text, text }));
-    for (const text of texts) {
-      assert.deepEqual(new Tally(list).commit(`${text} ${text}`).added, { [text]: 2 }, text);
+test('every dhikr has its passage and one of the two books, Iqbal only on its own date', () => {
+  for (const { source, quote, when, say } of passages) {
+    assert.ok([MAFATIH, IQBAL].includes(source));
+    assert.match(quote.ar, /^[^a-z]{20,}$/i);
+    assert.match(quote.en, /^[^\u0600-\u06ff]{20,}$/);
+    assert.ok(when.ar && when.en && say.length);
+    for (const { text, goal, note } of say) {
+      assert.ok(letters(text));
+      assert.ok(goal === null || goal > 0);
+      assert.ok(!note || (note.ar && note.en));
     }
+  }
+  const fromIqbal = year.filter((date) => suggestionsFor(date, 0).groups.some((g) => g.passages.some((p) => p.source === IQBAL)));
+  assert.deepEqual(fromIqbal.map((date) => hijri(date, 0)), [{ day: 9, month: 12, year: 1448 }]);
+});
+
+test('nothing that belongs to a prayer', () => {
+  const prayer = /ركع|سجد|صلاة (الليل|الصبح|الظهر|العصر|المغرب|العشاء|الفجر|الجمعة)|(بعد|عقيب|دبر) (كل )?(ال)?(صلاة|فريضة|فرض)/;
+  for (const { quote, when } of passages) {
+    assert.doesNotMatch(quote.ar, prayer);
+    assert.doesNotMatch(when.ar, prayer);
+  }
+});
+
+test('only what is said over a whole month keeps its count from day to day', () => {
+  for (const { when, daily } of passages) assert.equal(daily, !when.en.startsWith('In all, over the month'));
+});
+
+test('every day of the year, each dhikr is told from the others', () => {
+  const seen = new Set();
+  for (const date of year) {
+    const texts = [...new Set(suggestionsFor(date, USUAL_SHIFT).groups.flatMap((g) => g.passages.flatMap((p) => p.say.map((s) => s.text))))];
+    if (seen.has(texts.join())) continue;
+    seen.add(texts.join());
+    const list = texts.map((text) => ({ id: text, text }));
+    for (const text of texts) assert.deepEqual(new Tally(list).commit(`${text} ${text}`).added, { [text]: 2 }, text);
   }
 });

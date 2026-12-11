@@ -137,3 +137,11 @@ test('a long session stays exact and does not grow', () => {
   assert.deepEqual(total, { a: 666, b: 334 });
   assert.ok(tally.words.length <= 60);
 });
+
+test('a lower guess of the engine counts only when the first one has no phrase', () => {
+  const salawat = { id: 's', text: 'اللهم صل على محمد وآل محمد' };
+  const said = 'اللهم صل على محمد وآل محمد';
+  assert.equal(new Tally([salawat]).commit(['اللهم سلم على محمد يا محمد', said]).count, 1);
+  assert.equal(new Tally([salawat]).commit([said, `${said} ${said}`]).count, 1);
+  assert.equal(new Tally([salawat]).commit(['كيف حالك', 'كيف الحال']).count, 0);
+});
