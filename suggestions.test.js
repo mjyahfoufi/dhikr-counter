@@ -88,6 +88,20 @@ test('every dhikr has its passage and one of the two books, Iqbal only on its ow
   assert.deepEqual(fromIqbal.map((date) => hijri(date, 0)), [{ day: 9, month: 12, year: 1448 }]);
 });
 
+test('every passage says who it is narrated from, or whose words it is, and where it was taken from', () => {
+  const named = (list) => list.every(({ ar, en }) => /^[^a-z]+$/i.test(ar) && /^[^؀-ۿ]+$/.test(en));
+  for (const { told, quote } of new Set(passages)) {
+    assert.ok(['hadith', 'words', 'deed'].includes(told.kind));
+    assert.ok(named(told.by) && (told.from === null || named([told.from])));
+    if (told.kind === 'words') assert.equal(told.by.length, 1);
+    if (told.kind === 'deed') assert.equal(told.by.length, 0);
+    // Whoever the passage itself names is among the narrators given.
+    for (const name of ['الصادق', 'الباقر', 'أمير المؤمنين']) {
+      if (quote.ar.includes(name)) assert.ok(told.by.some(({ ar }) => ar.includes(name)), quote.ar);
+    }
+  }
+});
+
 test('nothing that belongs to a prayer', () => {
   const prayer = /ركع|سجد|صلاة (الليل|الصبح|الظهر|العصر|المغرب|العشاء|الفجر|الجمعة)|(بعد|عقيب|دبر) (كل )?(ال)?(صلاة|فريضة|فرض)/;
   for (const { quote, when } of passages) {

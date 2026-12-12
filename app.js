@@ -12,7 +12,6 @@ const HEARD_WORDS = 30; // the most words shown of what was heard
 const CLEAR_AFTER = 20000; // and how long they stay once nothing more is said, in ms
 const TOAST_FOR = 8000; // ms
 const MUTED_AFTER = 6000; // ms without the faintest sound, which even a quiet room has
-const LONG_QUOTE = 110; // letters; a longer one is folded
 
 const FIRST_PHRASES = [
   { id: 'salawat', text: 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ', goal: 100, per: 'day', count: 0 },
@@ -613,9 +612,11 @@ function renderToday() {
   }));
 }
 
-const unfolded = new Set(); // quotes shown whole
+const unfolded = new Set(); // passages whose hadith is shown, until the view changes
+let panels = 0; // to tie each button to the text it shows
 
-function renderPassage({ quote, source, when, per, say }) {
+function renderPassage(passage) {
+  const { quote, source, told, when, per, say } = passage;
   const ui = state.ui;
   const rows = say.map(({ text, goal, note }) => {
     const mine = state.phrases.find((phrase) => letters(phrase.text) === letters(text));
@@ -634,32 +635,48 @@ function renderPassage({ quote, source, when, per, say }) {
     return make('li', {},
       make('div', {},
         make('p', { className: 'dhikr', textContent: text, lang: 'ar', dir: 'rtl' }),
-        make('p', { className: 'note', textContent: [many, when[ui], note?.[ui]].filter(Boolean).join(' · ') })),
+        make('p', { className: 'note' },
+          make('span', { className: 'times', textContent: many }),
+          ' ', [when[ui], note?.[ui]].filter(Boolean).join(' · '))),
       add);
   });
 
-  const hadith = make('blockquote', {}, make('q', { textContent: quote.ar, lang: 'ar', dir: 'rtl' }));
-  if (ui !== 'ar') hadith.append(make('p', { textContent: quote[ui] }));
-  if (Math.max(quote.ar.length, ui === 'ar' ? 0 : quote[ui].length) > LONG_QUOTE) {
-    const unfold = make('button', { className: 'unfold' });
-    const show = (whole) => {
-      hadith.classList.toggle('folded', !whole);
-      unfold.textContent = whole ? texts().lessQuote : texts().wholeQuote;
-      unfold.setAttribute('aria-expanded', whole);
-    };
-    unfold.onclick = () => {
-      const whole = !unfolded.has(quote);
-      unfolded[whole ? 'add' : 'delete'](quote);
-      show(whole);
-    };
-    hadith.classList.add('long');
-    hadith.append(unfold);
-    show(unfolded.has(quote));
-  }
+  // The whole passage, who it is narrated from and where the book took it from, on demand.
+  const hadith = told.kind === 'hadith';
+  const panel = make('div', { className: 'hadith', id: `hadith-${++panels}` },
+    make('blockquote', {},
+      make('q', { textContent: quote.ar, lang: 'ar', dir: 'rtl' }),
+      ui === 'ar' ? null : make('p', { textContent: quote[ui] })),
+    make('p', { className: 'told', textContent: toldBy(told) }),
+    told.from ? make('p', { className: 'told', textContent: texts().takenFrom(told.from[ui]) }) : null);
+  const unfold = make('button', { type: 'button', className: 'unfold' });
+  unfold.setAttribute('aria-controls', panel.id);
+  const show = (open) => {
+    panel.hidden = !open;
+    unfold.setAttribute('aria-expanded', open);
+    unfold.textContent = texts()[`${open ? 'hide' : 'show'}${hadith ? 'Hadith' : 'Text'}`];
+  };
+  unfold.onclick = () => {
+    const open = !unfolded.has(passage);
+    unfolded[open ? 'add' : 'delete'](passage);
+    show(open);
+  };
+  show(unfolded.has(passage));
+
   return make('article', {},
     make('ul', {}, ...rows),
-    hadith,
-    make('p', { className: 'source', textContent: texts().source(source[ui]) }));
+    make('div', { className: 'foot' },
+      make('p', { className: 'source', textContent: texts().source(source[ui]) }),
+      unfold),
+    panel);
+}
+
+/** Who a passage is narrated from, or whose words it is. */
+function toldBy({ kind, by }) {
+  const ui = state.ui;
+  if (kind === 'words') return texts().wordsOf(by[0][ui]);
+  if (kind === 'deed') return texts().deed;
+  return by.length ? texts().narrator(by.map((who) => who[ui])) : texts().noNarrator;
 }
 
 $('hijri-shift').onchange = (event) => {
