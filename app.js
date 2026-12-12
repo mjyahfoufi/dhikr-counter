@@ -121,14 +121,24 @@ function noticeMuted(level) {
   renderStatus();
 }
 
+// Listening needs the internet, because the speech service is Google's. All else works
+// without it, from the copy the service worker keeps.
+const offline = () => !navigator.onLine;
+let pressedOffline = false; // listening was asked for without the internet: say it louder
+
 function renderStatus() {
   const { running } = listener;
+  if (!offline()) pressedOffline = false;
+  const shown = !running && status.name === 'stopped' && offline() ? { name: 'noInternet', problem: pressedOffline } : status;
   $('listen').lastElementChild.textContent = running ? texts().stop : texts().start;
   $('listen').setAttribute('aria-pressed', running);
+  $('listen').setAttribute('aria-disabled', !running && offline());
   document.body.classList.toggle('listening', running);
-  $('status').textContent = texts()[status.name];
-  $('status').classList.toggle('problem', status.problem);
+  $('status').textContent = texts()[shown.name];
+  $('status').classList.toggle('problem', shown.problem);
 }
+addEventListener('online', renderStatus);
+addEventListener('offline', renderStatus);
 
 let clearing;
 function clearLater() {
@@ -536,6 +546,10 @@ $('reset').onclick = () => {
 
 $('listen').onclick = () => {
   if (listener.running) listener.stop();
+  else if (offline()) {
+    pressedOffline = true;
+    renderStatus(); // it says why it cannot
+  }
   else listener.start();
 };
 
@@ -741,3 +755,4 @@ if (!supported) {
   status = { name: 'unsupported', problem: true };
 }
 speakUi();
+navigator.serviceWorker?.register('sw.js').catch(() => { /* not over https: online only */ });

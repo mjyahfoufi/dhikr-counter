@@ -214,6 +214,7 @@ h1.long { font-size: 1.15rem; line-height: 2; max-height: 6.4rem; overflow-y: au
 }
 #listen[aria-pressed="true"] { background: var(--panel); color: var(--tile); box-shadow: none; }
 #listen[aria-pressed="true"] svg { color: var(--amber); animation: beat 1.4s ease-in-out infinite; }
+#listen[aria-disabled="true"] { opacity: 0.5; box-shadow: none; }
 #status { margin: 0; min-height: 1.6em; color: var(--soft); max-width: 26rem; font-size: 0.95rem; }
 #status.problem { color: var(--alarm); }
 
