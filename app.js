@@ -1,7 +1,7 @@
 import { Listener, supported } from './listener.js';
 import { Tally, letters } from './matcher.js';
-import { dayOf, gain, renew, saidOn, week } from './counts.js';
-import { IKHLAS, USUAL_SHIFT, hijri, hijriText, suggestionsFor } from './suggestions.js';
+import { dayOf, gain, monthOf, renew, saidInMonth, week } from './counts.js';
+import { IKHLAS, MONTHS, MONTH_GOALS, USUAL_SHIFT, hijri, hijriText, suggestionsFor } from './suggestions.js';
 import { LANGUAGES, TEXTS, number, readNumber } from './texts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,12 +12,11 @@ const HEARD_WORDS = 30; // the most words shown of what was heard
 const CLEAR_AFTER = 20000; // and how long they stay once nothing more is said, in ms
 const TOAST_FOR = 8000; // ms
 const MUTED_AFTER = 6000; // ms without the faintest sound, which even a quiet room has
-const OPEN_PASSAGES = 4; // of what is recommended, shown without a tap
 const LONG_QUOTE = 110; // letters; a longer one is folded
 
 const FIRST_PHRASES = [
-  { id: 'salawat', text: 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ', goal: 100, count: 0 },
-  { id: 'tahlil', text: 'لَا إِلَهَ إِلَّا اللَّهُ', goal: 100, count: 0 },
+  { id: 'salawat', text: 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ', goal: 100, per: 'day', count: 0 },
+  { id: 'tahlil', text: 'لَا إِلَهَ إِلَّا اللَّهُ', goal: 100, per: 'day', count: 0 },
 ];
 
 const FIRST_VERSE = letters('قل هو الله أحد');
@@ -39,12 +38,18 @@ function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE));
     if (saved?.phrases?.length) {
-      // Saved before the vowel signs were added.
+      const monthGoals = new Set(MONTH_GOALS.map(letters));
       for (const phrase of saved.phrases) {
+        // Saved before the vowel signs were added.
         const same = FIRST_PHRASES.find(({ text }) => letters(text) === letters(phrase.text));
         if (same) phrase.text = same.text;
         // Saved when only the first verse of the surah was listened for.
         if (letters(phrase.text) === FIRST_VERSE) phrase.text = IKHLAS;
+        // Saved when only some counts started over each day. Now all do, and a goal is for a
+        // day or for the month. A count kept so far is kept until the next day begins.
+        phrase.per ??= phrase.daily === false && monthGoals.has(letters(phrase.text)) ? 'month' : 'day';
+        delete phrase.daily;
+        phrase.day ??= dayOf(new Date());
       }
       delete saved.language; // it was a choice once; the dhikr are Arabic
       return { ...defaults, ...saved };
@@ -58,6 +63,19 @@ function save() {
 }
 
 const active = () => state.phrases.find((phrase) => phrase.id === state.activeId) ?? state.phrases[0];
+
+/**
+ * A phrase's count today and in this Hijri month, and whether its goal, for a day or for the
+ * month, is reached. `added` is what was heard but is not settled yet.
+ */
+function figuresOf(phrase, added = {}) {
+  const more = added[phrase.id] ?? 0;
+  const today = Math.max(0, phrase.count + more);
+  const month = saidInMonth(state, new Date(), state.hijriShift, phrase.id) + more;
+  const toward = phrase.per === 'month' ? month : today;
+  return { today, month, toward, done: Boolean(phrase.goal) && toward >= phrase.goal };
+}
+const monthName = () => MONTHS[monthOf(new Date(), state.hijriShift).month - 1][state.ui];
 const texts = () => TEXTS[state.ui];
 const digits = (value) => number(value, state.ui);
 
@@ -172,7 +190,8 @@ const reached = new Set(); // phrases whose goal was already announced
 
 function render() {
   const { added, words, count: changingCount, last } = tally.preview(changing);
-  const countOf = (phrase) => Math.max(0, phrase.count + (added[phrase.id] ?? 0));
+  const figures = new Map(state.phrases.map((phrase) => [phrase.id, figuresOf(phrase, added)]));
+  const of = (phrase) => figures.get(phrase.id);
 
   // The big counter follows whatever was said last.
   const heardNow = heardTotal + changingCount;
@@ -181,32 +200,34 @@ function render() {
   if (isNew && last) state.activeId = last;
 
   const phrase = active();
-  const count = countOf(phrase);
+  const { today, month, done } = of(phrase);
   if (isNew) navigator.vibrate?.(30);
-  announceGoals(countOf);
+  announceGoals(of);
 
+  // The counter is today's. A goal for the month is told under it, and only the month's count
+  // goes towards it.
+  const byMonth = phrase.per === 'month';
   $('phrase').textContent = phrase.text;
   $('phrase').classList.toggle('long', letters(phrase.text).length > 60);
-  $('count').textContent = digits(count);
-  const done = phrase.goal && count >= phrase.goal;
+  $('count').textContent = digits(today);
   $('goal').textContent = !phrase.goal ? ''
+    : byMonth && done ? texts().monthGoalReached(digits(phrase.goal))
+    : byMonth ? texts().monthGoal(digits(month), digits(phrase.goal))
     : done ? texts().goalReached(digits(phrase.goal))
     : texts().ofGoal(digits(phrase.goal));
-  $('ring').classList.toggle('done', Boolean(done));
-  $('minus').disabled = count === 0;
-  $('reset').disabled = count === 0;
-  $('today-count').textContent = texts().today(digits(saidOn(state, new Date(), phrase.id) + (added[phrase.id] ?? 0)));
+  $('ring').classList.toggle('done', done);
+  $('minus').disabled = today === 0;
+  $('reset').disabled = today === 0;
 
-  renderBeads(phrase, count);
-  renderSwitch(countOf);
+  renderBeads(byMonth ? null : phrase.goal, today);
+  renderSwitch(of);
   renderHeard(words);
-  renderPhrases(countOf);
-  renderWeek(changingCount);
+  renderPhrases(of, added);
 }
 
-function announceGoals(countOf) {
+function announceGoals(of) {
   for (const phrase of state.phrases) {
-    const done = Boolean(phrase.goal) && countOf(phrase) >= phrase.goal;
+    const { done } = of(phrase);
     if (done && !reached.has(phrase.id)) {
       navigator.vibrate?.([80, 60, 80]);
       chime();
@@ -216,7 +237,7 @@ function announceGoals(countOf) {
 }
 
 // With a goal, the full string is the goal. Without one, it goes round every 33.
-function renderBeads({ goal }, count) {
+function renderBeads(goal, count) {
   const beads = goal ? Math.min(goal, MOST_BEADS) : BEADS_WITHOUT_GOAL;
   const told = goal
     ? Math.min(beads, Math.floor((count / goal) * beads))
@@ -265,7 +286,7 @@ function renderHeard(all) {
 
 /** The dhikr as chips above the counter, to change between them with one tap. */
 let switchedTo = ''; // the chip last brought into sight
-function renderSwitch(countOf) {
+function renderSwitch(of) {
   const box = $('switch');
   const ids = state.phrases.map(({ id, text }) => id + text).join('\n');
   if (box.dataset.ids !== ids) {
@@ -277,9 +298,9 @@ function renderSwitch(countOf) {
   }
   state.phrases.forEach((phrase, i) => {
     const chip = box.children[i];
-    const count = countOf(phrase);
-    chip.classList.toggle('done', Boolean(phrase.goal) && count >= phrase.goal);
-    chip.lastElementChild.textContent = digits(count);
+    const { today, done } = of(phrase);
+    chip.classList.toggle('done', done);
+    chip.lastElementChild.textContent = digits(today);
     chip.setAttribute('aria-pressed', phrase === active());
   });
   if (switchedTo !== active().id) revealChip();
@@ -298,34 +319,51 @@ function revealChip() {
   else if (right > edge.right - pad) box.scrollBy({ left: right - edge.right + pad });
 }
 
-function renderPhrases(countOf) {
+let openCard = null; // the phrase whose days are shown
+
+/** Your dhikr, each with today's count, the month's, and its last seven days when tapped. */
+function renderPhrases(of, added) {
   const focused = document.activeElement?.closest('#phrases button')?.dataset.key;
-  $('phrases').replaceChildren(...state.phrases.map((phrase) => {
-    const count = countOf(phrase);
-    const done = Boolean(phrase.goal) && count >= phrase.goal;
-    const pick = make('button', { className: 'pick', onclick: () => { select(phrase.id); go('counter'); } },
+  const month = monthName();
+  const items = state.phrases.map((phrase) => {
+    const { today, month: inMonth, toward, done } = of(phrase);
+    const goal = phrase.goal ? ` / ${digits(phrase.goal)}` : '';
+    const byMonth = phrase.per === 'month';
+    const open = openCard === phrase.id;
+    const pick = make('button', { className: 'pick', onclick: () => { openCard = open ? null : phrase.id; render(); } },
       make('bdi', { textContent: phrase.text }),
-      make('span', {
-        className: done ? 'tally done' : 'tally',
-        textContent: digits(count) + (phrase.goal ? ` / ${digits(phrase.goal)}` : ''),
-      }),
-      phrase.goal ? make('span', { className: 'progress' }, make('i', { style: `--done: ${Math.min(100, (count / phrase.goal) * 100)}%` })) : null,
-      phrase.daily ? make('small', { textContent: texts().renews }) : null);
-    pick.setAttribute('aria-pressed', phrase === active());
+      make('span', { className: 'chevron' }),
+      make('span', { className: 'figures' },
+        make('span', { className: !byMonth && phrase.goal ? (done ? 'goal done' : 'goal') : '', textContent: texts().today(digits(today) + (byMonth ? '' : goal)) }),
+        make('span', { className: byMonth && phrase.goal ? (done ? 'goal done' : 'goal') : '', textContent: texts().inMonth(month, digits(inMonth) + (byMonth ? goal : '')) })),
+      phrase.goal ? make('span', { className: 'progress' }, make('i', { style: `--done: ${Math.min(100, (toward / phrase.goal) * 100)}%` })) : null);
+    pick.setAttribute('aria-expanded', open);
     pick.dataset.key = `pick ${phrase.id}`;
-    const edit = make('button', { className: 'act', innerHTML: ICONS.edit, title: texts().edit, onclick: () => openEditor(phrase) });
-    edit.setAttribute('aria-label', `${texts().edit}: ${phrase.text}`);
-    edit.dataset.key = `edit ${phrase.id}`;
-    return make('li', { className: phrase === active() ? 'active' : '' }, pick, edit);
-  }));
+    const item = make('li', { className: [phrase === active() ? 'active' : '', open ? 'open' : ''].join(' ') }, pick);
+    if (open) {
+      const count = make('button', { className: 'primary small', textContent: texts().countIt, onclick: () => { select(phrase.id); go('counter'); } });
+      const edit = make('button', { className: 'small', onclick: () => openEditor(phrase) });
+      edit.innerHTML = ICONS.edit;
+      edit.append(texts().edit);
+      count.dataset.key = `count ${phrase.id}`;
+      edit.dataset.key = `edit ${phrase.id}`;
+      item.append(make('div', { className: 'more' },
+        make('h3', { textContent: texts().week }),
+        renderDays(phrase.id, added[phrase.id] ?? 0),
+        make('div', { className: 'buttons' }, count, edit)));
+    }
+    return item;
+  });
+  $('phrases').replaceChildren(...items);
   if (focused) $('phrases').querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
 
-function renderWeek(changingCount) {
+/** One dhikr's last seven days, as bars. */
+function renderDays(id, more) {
   const name = new Intl.DateTimeFormat(state.ui, { weekday: 'short' });
-  const days = week(state, new Date()).map(({ date, total }, i) => ({ date, all: total + (i === 6 ? changingCount : 0) }));
+  const days = week(state, new Date(), id).map(({ date, total }, i) => ({ date, all: total + (i === 6 ? more : 0) }));
   const most = Math.max(1, ...days.map(({ all }) => all));
-  $('week').replaceChildren(...days.map(({ date, all }) => {
+  return make('ol', { className: 'days' }, ...days.map(({ date, all }) => {
     // Before dawn it is still the day before, and its name should say so.
     const [year, month, day] = dayOf(date).split('-');
     return make('li', { className: all ? '' : 'none' },
@@ -350,27 +388,42 @@ function showView(view) {
     if (button.dataset.go === current) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  if (view !== from) scrollTo({ top: 0, behavior: 'instant' });
+  if (view !== from) {
+    scrollTo({ top: 0, behavior: 'instant' });
+    // What was unfolded is folded again, so each view opens tidy.
+    if (opened.size || openCard || unfolded.size) {
+      opened.clear();
+      unfolded.clear();
+      openCard = null;
+      renderToday();
+      render();
+    }
+  }
   revealChip();
 }
 
 /** Opens a view. On a phone, Back from any other view comes back to the counter. */
+let stepped = false; // whether this page put the counter one step back in the history
 function go(view) {
   const from = document.body.dataset.view;
   if (view === from || (view === 'counter' && wide.matches)) {
     scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  } else if (view === 'counter' && history.state?.view) {
+  } else if (view === 'counter' && stepped) {
     history.back(); // and the page shows the counter when it is back
   } else {
     const address = view === 'counter' ? location.pathname + location.search : `#${view}`;
+    stepped ||= from === 'counter' && !wide.matches;
     if (from === 'counter' && !wide.matches) history.pushState({ view }, '', address);
-    else history.replaceState(view === 'counter' ? null : { view }, '', address);
+    else history.replaceState(null, '', address);
     showView(view);
   }
 }
 
 for (const button of document.querySelectorAll('[data-go]')) button.onclick = () => go(button.dataset.go);
-addEventListener('popstate', () => showView(viewOfAddress()));
+addEventListener('popstate', () => {
+  stepped = false;
+  showView(viewOfAddress());
+});
 wide.onchange = () => showView(document.body.dataset.view);
 
 const showCounter = () => go('counter');
@@ -401,11 +454,11 @@ function select(id) {
 }
 
 /** Adds a phrase, or selects it if it is already there. Returns false in that case. */
-function addPhrase(text, goal, daily) {
+function addPhrase(text, goal, per) {
   const key = letters(text);
   const same = state.phrases.find((phrase) => letters(phrase.text) === key);
   if (!same) {
-    state.phrases.push({ id: String(Date.now()), text, goal, daily, count: 0, day: dayOf(new Date()) });
+    state.phrases.push({ id: String(Date.now()), text, goal, per, count: 0, day: dayOf(new Date()) });
     tally.setPhrases(state.phrases);
   }
   select(same?.id ?? state.phrases.at(-1).id);
@@ -421,7 +474,7 @@ function openEditor(phrase) {
   $('save').textContent = phrase ? texts().save : texts().addButton;
   $('new-text').value = phrase?.text ?? '';
   $('new-goal').value = phrase?.goal ? digits(phrase.goal) : '';
-  $('new-daily').checked = phrase?.daily ?? false;
+  $('add').elements.per.value = phrase?.per ?? 'day';
   $('add-note').textContent = '';
   $('remove').hidden = !phrase || state.phrases.length < 2;
   $('editor').showModal();
@@ -500,10 +553,10 @@ $('add').onsubmit = (event) => {
     note.textContent = texts().needsNumber;
     return;
   }
-  const daily = $('new-daily').checked;
+  const per = $('add').elements.per.value;
   const wrongLetters = !/\p{Script=Arabic}/u.test(text);
   if (!edited) {
-    const isNew = addPhrase(text, goal, daily);
+    const isNew = addPhrase(text, goal, per);
     $('editor').close();
     if (wrongLetters) tell(texts().wrongLetters);
     else if (!isNew) tell(texts().alreadySelected, ...(counterInSight() ? [] : [texts().showIt, showCounter]));
@@ -511,7 +564,7 @@ $('add').onsubmit = (event) => {
   } else if (state.phrases.some((phrase) => phrase !== edited && letters(phrase.text) === letters(text))) {
     note.textContent = texts().already;
   } else {
-    Object.assign(edited, { text, goal, daily, day: dayOf(new Date()) });
+    Object.assign(edited, { text, goal, per });
     tally.setPhrases(state.phrases);
     select(edited.id);
     renderToday();
@@ -541,16 +594,14 @@ $('other-language').onclick = () => {
 
 // ---- recommended today
 
-const opened = new Map(); // groups opened or closed by hand, by title
+const opened = new Map(); // groups opened by hand, by title, until the view changes
 
 function renderToday() {
   const { title, groups } = suggestionsFor(new Date(), state.hijriShift);
   const ui = state.ui;
   $('today-title').textContent = title[ui];
-  let shown = 0;
   $('passages').replaceChildren(...groups.map((group) => {
-    const open = opened.get(group.title.ar) ?? shown < OPEN_PASSAGES;
-    if (open) shown += group.passages.length;
+    const open = opened.get(group.title.ar) ?? false;
     const details = make('details', { className: `group ${group.kind}`, open },
       make('summary', {},
         make('h3', { textContent: group.title[ui] }),
@@ -564,17 +615,17 @@ function renderToday() {
 
 const unfolded = new Set(); // quotes shown whole
 
-function renderPassage({ quote, source, when, daily, say }) {
+function renderPassage({ quote, source, when, per, say }) {
   const ui = state.ui;
   const rows = say.map(({ text, goal, note }) => {
     const mine = state.phrases.find((phrase) => letters(phrase.text) === letters(text));
     const many = goal ? texts().times(digits(goal), goal) : texts().noNumber;
     const add = make('button', {
-      textContent: !mine ? texts().addIt : !goal || mine.goal === goal ? texts().showIt : texts().setGoal,
+      textContent: !mine ? texts().addIt : !goal || (mine.goal === goal && mine.per === per) ? texts().showIt : texts().setGoal,
       className: mine ? 'mine' : '',
       onclick: () => {
-        if (mine && goal) Object.assign(mine, { goal, daily, day: dayOf(new Date()) });
-        addPhrase(text, goal, daily);
+        if (mine && goal) Object.assign(mine, { goal, per });
+        addPhrase(text, goal, per);
         if (!mine) tell(texts().wasAdded, ...(counterInSight() ? [] : [texts().showIt, showCounter]));
         else showCounter();
       },
@@ -615,6 +666,7 @@ $('hijri-shift').onchange = (event) => {
   state.hijriShift = Number(event.target.value);
   save();
   renderToday();
+  render(); // the month may be another
 };
 
 // ---- the language of the page, and the day
@@ -643,7 +695,7 @@ function renderDay() {
   render();
 }
 
-/** Starts the daily counts over when a new day has begun. */
+/** Starts every count over when a new day has begun. */
 function startDay() {
   if (renew(state, new Date())) save();
 }
@@ -666,7 +718,7 @@ document.addEventListener('visibilitychange', () => {
 
 showView(viewOfAddress());
 startDay();
-for (const phrase of state.phrases) if (phrase.goal && phrase.count >= phrase.goal) reached.add(phrase.id);
+for (const phrase of state.phrases) if (figuresOf(phrase).done) reached.add(phrase.id);
 if (!supported) {
   $('listen').disabled = true;
   status = { name: 'unsupported', problem: true };

@@ -1,26 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayOf, gain, renew, saidOn, week } from './counts.js';
+import { dayOf, gain, monthOf, renew, saidInMonth, saidOn, week } from './counts.js';
 
 const NOON = new Date(2026, 11, 11, 12);
-const fresh = () => ({ phrases: [{ id: 'a', count: 0 }, { id: 'b', count: 0, daily: true, day: '2026-12-11' }] });
+const fresh = () => ({ phrases: [{ id: 'a', count: 0, day: '2026-12-11' }, { id: 'b', count: 0, day: '2026-12-11' }] });
 
 test('a day runs from dawn to dawn', () => {
   assert.equal(dayOf(NOON), '2026-12-11');
   assert.equal(dayOf(new Date(2026, 11, 12, 1)), '2026-12-11');
-  assert.equal(dayOf(new Date(2026, 11, 12, 5)), '2026-12-12');
+  assert.equal(dayOf(new Date(2026, 11, 12, 5, 59)), '2026-12-11');
+  assert.equal(dayOf(new Date(2026, 11, 12, 6)), '2026-12-12');
   assert.equal(dayOf(new Date(2027, 0, 1, 0)), '2026-12-31');
 });
 
-test('only the daily ones start over, once, when a new day begins', () => {
+test('every count starts over, once, when a new day begins at 6 in the morning', () => {
   const state = fresh();
   for (const phrase of state.phrases) gain(state, phrase, 7, NOON);
-  assert.equal(renew(state, new Date(2026, 11, 12, 1)), false);
+  assert.equal(renew(state, new Date(2026, 11, 12, 1)), false); // still the night of the 11th
+  assert.deepEqual(state.phrases.map((p) => p.count), [7, 7]);
   assert.equal(renew(state, new Date(2026, 11, 12, 6)), true);
-  assert.deepEqual(state.phrases.map((p) => p.count), [7, 0]);
+  assert.deepEqual(state.phrases.map((p) => p.count), [0, 0]);
   gain(state, state.phrases[1], 2, new Date(2026, 11, 12, 6));
   assert.equal(renew(state, new Date(2026, 11, 12, 23)), false);
   assert.equal(state.phrases[1].count, 2);
+  assert.equal(saidOn(state, NOON, 'a'), 7, 'the day before is still known');
 });
 
 test('what was said each day is kept apart from the count', () => {
@@ -33,6 +36,7 @@ test('what was said each day is kept apart from the count', () => {
   assert.equal(saidOn(state, NOON, 'a'), 4);
   assert.equal(saidOn(state, NOON), 5);
   assert.deepEqual(week(state, NOON).map(({ total }) => total), [0, 0, 0, 0, 3, 0, 5]);
+  assert.deepEqual(week(state, NOON, 'b').map(({ total }) => total), [0, 0, 0, 0, 0, 0, 1]);
   assert.equal(dayOf(week(state, new Date(2026, 11, 12, 1)).at(-1).date), '2026-12-11');
 });
 
@@ -52,4 +56,21 @@ test('the history does not grow for ever', () => {
   const days = Object.keys(state.days);
   assert.equal(days.length, 400);
   assert.equal(days.sort().at(-1), dayOf(new Date(2026, 0, 500, 12)));
+});
+
+test('what was said in the Hijri month, by the date people go by', () => {
+  const state = fresh();
+  const [a, b] = state.phrases;
+  gain(state, a, 5, new Date(2026, 11, 10, 12)); // 29 Jumada II with the usual day back, 1 Rajab by the calculation
+  gain(state, a, 3, NOON); // 1 Rajab
+  gain(state, a, 4, new Date(2026, 11, 12, 12));
+  gain(state, b, 9, new Date(2026, 11, 12, 12));
+  const later = new Date(2026, 11, 12, 20);
+  assert.deepEqual(monthOf(later, -1), { year: 1448, month: 7 });
+  assert.equal(saidInMonth(state, later, -1, 'a'), 7);
+  assert.equal(saidInMonth(state, later, 0, 'a'), 12);
+  assert.equal(saidInMonth(state, later, -1, 'b'), 9);
+  assert.equal(saidInMonth(state, NOON, -1, 'a'), 3, 'not the days after');
+  assert.equal(saidInMonth(state, new Date(2026, 11, 10, 12), -1, 'a'), 5, 'the month before has its own');
+  assert.equal(saidInMonth(state, new Date(2027, 0, 20, 12), -1, 'a'), 0, 'a new month starts from nothing');
 });

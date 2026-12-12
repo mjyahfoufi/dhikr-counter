@@ -35,7 +35,6 @@
       <button id="minus" class="icon" data-label="minus" data-title="minus">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>
       </button>
-      <span id="today-count"></span>
       <button id="reset" class="icon" data-label="reset" data-title="reset">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9"/></svg>
       </button>
@@ -74,9 +73,6 @@
       </div>
       <p class="note lead" data-text="phrasesNote"></p>
       <ul id="phrases"></ul>
-
-      <h2 class="later" data-text="week"></h2>
-      <ol id="week"></ol>
     </section>
 
     <section id="today-view" class="view">
@@ -96,9 +92,14 @@
     </div>
     <div>
       <label for="new-goal" data-text="newGoal"></label>
-      <input id="new-goal" inputmode="numeric" autocomplete="off" maxlength="7">
+      <div class="goal">
+        <input id="new-goal" inputmode="numeric" autocomplete="off" maxlength="7">
+        <div class="per" role="radiogroup" data-label="goalPer">
+          <label><input type="radio" name="per" value="day" checked><span data-text="perDay"></span></label>
+          <label><input type="radio" name="per" value="month"><span data-text="perMonth"></span></label>
+        </div>
+      </div>
     </div>
-    <label class="check"><input id="new-daily" type="checkbox"><span data-text="newDaily"></span></label>
     <p id="add-note" class="note" role="status"></p>
     <div class="buttons">
       <button id="save" class="primary"></button>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAWN, IQBAL, MAFATIH, USUAL_SHIFT, hijri, hijriText, suggestionsFor } from './suggestions.js';
+import { DAWN, IQBAL, MAFATIH, MONTH_GOALS, USUAL_SHIFT, hijri, hijriText, suggestionsFor } from './suggestions.js';
 import { Tally, letters } from './matcher.js';
 
 // 10 December 2026, a Thursday, is 1 Rajab 1448 as calculated and the last of Jumada
@@ -37,7 +37,7 @@ test('every group says why it is there in both languages, the most particular fi
 test('a month group appears only in its month, a weekday one only on its day', () => {
   for (const date of year) {
     assert.equal(groups(date, 'month').length, [7, 8, 9].includes(hijri(date, 0).month) ? 1 : 0);
-    const expected = { 4: 'Tonight: the night before Friday,Thursday', 5: 'Friday' }[date.getDay()] ?? '';
+    const expected = { 4: 'Tonight: the night before Friday,Thursday dhikr', 5: 'Friday dhikr' }[date.getDay()] ?? '';
     assert.equal(titles(date, 'weekday'), expected);
   }
 });
@@ -96,8 +96,10 @@ test('nothing that belongs to a prayer', () => {
   }
 });
 
-test('only what is said over a whole month keeps its count from day to day', () => {
-  for (const { when, daily } of passages) assert.equal(daily, !when.en.startsWith('In all, over the month'));
+test('only what is said over a whole month has a goal for the month', () => {
+  for (const { when, per } of passages) assert.equal(per, when.en.startsWith('In all, over the month') ? 'month' : 'day');
+  assert.ok(MONTH_GOALS.includes('لَا إِلَهَ إِلَّا اللَّهُ'), 'a thousand times in Rajab');
+  assert.ok(!MONTH_GOALS.includes('اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ'), 'a hundred each day of Ramadan');
 });
 
 test('every day of the year, each dhikr is told from the others', () => {

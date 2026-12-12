@@ -22,9 +22,10 @@ export const IQBAL = { ar: 'إقبال الأعمال', en: 'Iqbal al-A‘mal' }
 /** Days from the calculated (Umm al-Qura) calendar to the date people go by here. */
 export const USUAL_SHIFT = -1;
 
-// A night lasts until dawn, so until this hour it is still the night before. The app
+// A night lasts until morning, and a new day, with every count from 0, starts at this hour.
+// Until then it is still the night before. The app
 // does not know where it is, so this is near enough and not the real time of prayer.
-export const DAWN = 5;
+export const DAWN = 6;
 
 const SALAWAT = 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ';
 const ISTIGHFAR = 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ';
@@ -69,7 +70,7 @@ const DURING_DAY = { ar: 'خلال النهار', en: 'During the day' };
 const DURING_NIGHT = { ar: 'خلال الليل', en: 'During the night' };
 const WHOLE_SURAH = { ar: 'تُحسب عند إتمام السورة', en: 'Counts when the surah is complete' };
 
-// Said once over the month, so the count must not start over each day.
+// Said that many times over the whole month, so the goal is for the month, not for each day.
 const OVER_THE_MONTH = [IN_THE_MONTH, MONTH_THEN_CHARITY];
 
 /**
@@ -80,7 +81,7 @@ const passage = (source, ar, en, when, ...say) => ({
   source,
   quote: { ar, en },
   when,
-  daily: !OVER_THE_MONTH.includes(when),
+  per: OVER_THE_MONTH.includes(when) ? 'month' : 'day',
   say: say.map(([text, goal = null, note = null]) => ({ text, goal, note })),
 });
 const mafatih = (...rest) => passage(MAFATIH, ...rest);
@@ -305,6 +306,9 @@ const OF_ANY_DAY = [
       EVERY_DAY, ['الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ كَثِيرًا عَلَى كُلِّ حَالٍ', 360]),
 ];
 
+/** The dhikr whose number is for the whole month. A goal saved for one of them is a month's. */
+export const MONTH_GOALS = Object.values(OF_MONTH).flat().filter(({ per }) => per === 'month').flatMap(({ say }) => say.map(({ text }) => text));
+
 /** The Hijri date, `shift` days from the calculated one, because sightings of the moon differ. */
 export function hijri(date, shift) {
   const shifted = new Date(date.getFullYear(), date.getMonth(), date.getDate() + shift, 12);
@@ -353,19 +357,19 @@ export function suggestionsFor(date, shift) {
       },
       {
         kind: 'weekday',
-        title: { ar: `يوم ${name.ar}`, en: name.en },
+        title: { ar: `أذكار يوم ${name.ar}`, en: `${name.en} dhikr` },
         reason: { ar: `لأنه يوم ${name.ar}، كل أسبوع وفي أي شهر.`, en: `Because it is ${name.en}. Every week, in any month.` },
         passages: OF_WEEKDAY[weekday] ?? [],
       },
       {
         kind: 'month',
-        title: { ar: `شهر ${month.ar}`, en: `The month of ${month.en}` },
-        reason: { ar: `لأننا في شهر ${month.ar}، أيا كان اليوم.`, en: `Because it is ${month.en}, whatever the day.` },
+        title: { ar: `أذكار شهر ${month.ar}`, en: `${month.en} dhikr` },
+        reason: { ar: `لكل يوم من شهر ${month.ar}.`, en: `For any day of ${month.en}.` },
         passages: OF_MONTH[now.day.month] ?? [],
       },
       {
         kind: 'general',
-        title: { ar: 'ذكر عام', en: 'General dhikr' },
+        title: { ar: 'أذكار عامة', en: 'General dhikr' },
         reason: { ar: 'لكل يوم من أيام السنة.', en: 'For any day of the year.' },
         passages: OF_ANY_DAY,
       },
