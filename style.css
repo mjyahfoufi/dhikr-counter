@@ -305,8 +305,9 @@ select { appearance: none; cursor: pointer; padding-inline-end: 2.25rem; }
 .setting::after, .group > summary::after { content: ""; width: 0.5rem; height: 0.5rem; border: solid var(--soft); border-width: 0 2px 2px 0; rotate: 45deg; }
 .setting::after { position: absolute; inset-inline-end: 1rem; inset-block-end: 1.3rem; pointer-events: none; }
 #new-text { font-family: var(--arabic); font-size: 1.15rem; }
-.goal { display: flex; gap: 0.6rem; }
-.goal input { flex: 1; min-width: 0; }
+.goal, .row { display: flex; gap: 0.6rem; }
+:is(.goal, .row) input { flex: 1; min-width: 0; }
+.row button { flex: none; }
 /* For each day or for the month: two halves of one button. */
 .per { flex: none; display: flex; padding: 0.2rem; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--panel); }
 .per label { position: relative; display: grid; place-items: center; margin: 0; padding: 0 0.85rem; border-radius: 0.45rem; color: var(--soft); font-size: 0.95rem; cursor: pointer; }

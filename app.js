@@ -1,6 +1,6 @@
 import { Listener, supported } from './listener.js';
 import { Tally, letters } from './matcher.js';
-import { dayOf, gain, monthOf, renew, saidInMonth, week } from './counts.js';
+import { dayOf, gain, monthOf, renew, saidInMonth, setMonth, week } from './counts.js';
 import { IKHLAS, MONTHS, MONTH_GOALS, USUAL_SHIFT, hijri, hijriText, suggestionsFor } from './suggestions.js';
 import { LANGUAGES, TEXTS, number, readNumber } from './texts.js';
 
@@ -484,6 +484,10 @@ function openEditor(phrase) {
   $('new-text').value = phrase?.text ?? '';
   $('new-goal').value = phrase?.goal ? digits(phrase.goal) : '';
   $('add').elements.per.value = phrase?.per ?? 'day';
+  // A dhikr already counted can have its month's count set right, or started again from 0.
+  $('month-field').hidden = !phrase;
+  $('month-field').querySelector('label').textContent = texts().monthCount(monthName());
+  $('month-count').value = phrase ? digits(figuresOf(phrase).month) : '';
   $('add-note').textContent = '';
   $('remove').hidden = !phrase || state.phrases.length < 2;
   $('editor').showModal();
@@ -493,6 +497,10 @@ function openEditor(phrase) {
 $('adding-title').tabIndex = -1;
 $('editor').onclose = () => { edited = null; };
 $('cancel').onclick = () => $('editor').close();
+$('month-zero').onclick = () => {
+  $('month-count').value = digits(0);
+  $('month-count').focus();
+};
 $('add-open').onclick = () => openEditor(null);
 $('remove').onclick = () => {
   const phrase = edited;
@@ -522,7 +530,12 @@ function removePhrase(phrase) {
 
 function adjust(by) {
   startDay();
-  gain(state, active(), by, new Date());
+  const phrase = active();
+  const now = new Date();
+  gain(state, phrase, by, now);
+  // Taken off a month that was set to 0 by hand: it stays at 0, and owes nothing of what is
+  // said next.
+  if (by < 0 && !saidInMonth(state, now, state.hijriShift, phrase.id)) setMonth(state, now, state.hijriShift, phrase.id, 0);
   save();
   render();
 }
@@ -567,6 +580,11 @@ $('add').onsubmit = (event) => {
     return;
   }
   const per = $('add').elements.per.value;
+  const monthText = $('month-count').value.trim();
+  if (edited && monthText && !/[0-9\u0660-\u0669\u06f0-\u06f9]/.test(monthText)) {
+    note.textContent = texts().monthNeedsNumber;
+    return;
+  }
   const wrongLetters = !/\p{Script=Arabic}/u.test(text);
   if (!edited) {
     const isNew = addPhrase(text, goal, per);
@@ -577,12 +595,25 @@ $('add').onsubmit = (event) => {
   } else if (state.phrases.some((phrase) => phrase !== edited && letters(phrase.text) === letters(text))) {
     note.textContent = texts().already;
   } else {
-    Object.assign(edited, { text, goal, per });
+    const phrase = edited;
+    Object.assign(phrase, { text, goal, per });
+    // An empty count is a month started again from 0.
+    const month = monthText ? readNumber(monthText) : 0;
+    const fixesBefore = state.monthFix;
+    const changedMonth = month !== figuresOf(phrase).month;
+    if (changedMonth) setMonth(state, new Date(), state.hijriShift, phrase.id, month);
     tally.setPhrases(state.phrases);
-    select(edited.id);
+    select(phrase.id);
     renderToday();
     $('editor').close();
     if (wrongLetters) tell(texts().wrongLetters);
+    else if (changedMonth) {
+      tell(texts().monthWasSet(monthName(), digits(month)), texts().undo, () => {
+        state.monthFix = fixesBefore;
+        save();
+        render();
+      });
+    }
   }
 };
 

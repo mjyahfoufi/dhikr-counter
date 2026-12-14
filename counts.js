@@ -1,5 +1,5 @@
 // The counts: what each phrase has today, what was said each day and over the Hijri month,
-// and every count starting over when a new day begins. No browser code in here, so it can be
+// the month's count when it was set by hand, and every count starting over when a new day begins. No browser code in here, so it can be
 // tested with plain Node.
 import { DAWN, hijri } from './suggestions.js';
 
@@ -65,8 +65,30 @@ function monthOfDay(day, shift) {
   return months.get(key);
 }
 
-/** How many of one phrase were said in the Hijri month of `date`, up to that day. */
+const monthKey = ({ year, month }) => `${year}-${month}`;
+
+/**
+ * How many of one phrase were said in the Hijri month of `date`, up to that day, with the
+ * change made to the month's count by hand, if there was one.
+ */
 export function saidInMonth(state, date, shift, id) {
+  const fix = state.monthFix?.[monthKey(monthOf(date, shift))]?.[id] ?? 0;
+  return Math.max(0, heardInMonth(state, date, shift, id) + fix);
+}
+
+/**
+ * Makes one phrase's count for the Hijri month of `date` `value`, to set it right after a
+ * slip or to start it again from 0. The days keep what was said on each; what is said after
+ * this still adds to the month. Only the month of `date` keeps such a change.
+ */
+export function setMonth(state, date, shift, id, value) {
+  const key = monthKey(monthOf(date, shift));
+  const fixes = { ...state.monthFix?.[key], [id]: value - heardInMonth(state, date, shift, id) };
+  if (!fixes[id]) delete fixes[id];
+  state.monthFix = { [key]: fixes };
+}
+
+function heardInMonth(state, date, shift, id) {
   const today = dayOf(date);
   const { year, month } = monthOfDay(today, shift);
   const longAgo = dayOf(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 31, date.getHours()));
